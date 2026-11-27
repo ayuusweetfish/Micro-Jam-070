@@ -1,4 +1,4 @@
-/misc/luamin-env/deno.lock
-/misc/luamin-env/node_modules/
+/misc/luamin/deno.lock
+/misc/luamin/node_modules/
 /misc/love/love-11.5-win64/
 /misc/love/love-11.5.app/
