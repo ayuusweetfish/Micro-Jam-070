@@ -55,7 +55,7 @@ return function ()
     love.graphics.setColor(1, 1, 1)
     draw.img('blossom',
       W * (0.8 + math.sin(T / 100) * 0.1),
-      H * (0.8 + math.cos(T / 100) * 0.1))
+      H * (0.8 + math.cos(T / 100) * 0.2))
   end
 
   s.destroy = function ()

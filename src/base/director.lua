@@ -110,10 +110,20 @@ local add_update = function (fn)
   extraUpdateFns[#extraUpdateFns + 1] = fn
 end
 
+local orig_clear = love.graphics.clear
+love.graphics.clear = function (r, g, b)
+  love.graphics.setScissor()
+  orig_clear(r, g, b)
+  love.graphics.setScissor(
+    offsX * globalScale, offsY * globalScale,
+    W * globalScale, H * globalScale)
+end
+
 function love.draw()
-  love.graphics.scale(globalScale)
-  love.graphics.setColor(1, 1, 1)
   love.graphics.push()
+  love.graphics.setColor(1, 1, 1)
+  love.graphics.setScissor()
+  love.graphics.scale(globalScale)
   love.graphics.translate(offsX, offsY)
   if lastScene ~= nil then
     local x = transitionTimer / currentTransition.dur
