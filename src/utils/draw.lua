@@ -108,8 +108,7 @@ local enclose = function (drawable, w, h, extraOffsX, extraOffsY)
     return w, h
   end
   s.draw = function (self, x, y, sc)
-    love.graphics.rectangle('line',
-      x, y, w * sc, h * sc, 10)
+    love.graphics.rectangle('line', x, y, w * sc, h * sc, 10)
     love.graphics.draw(drawable, x + offsX * sc, y + offsY * sc, 0, sc)
   end
   return s

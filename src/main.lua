@@ -1,6 +1,7 @@
 local director = require 'base/director'
 
--- Load font
+------------ Font ------------
+
 local fontSizeFactory = function (path, preload)
   local font = {}
   if preload ~= nil then
@@ -27,31 +28,7 @@ end
 _G['global_font'] = fontSizeFactory(nil, {28, 36})
 love.graphics.setFont(_G['global_font'](40))
 
-_G['scene_loading'] = require 'scene_loading'
-_G['scene_intro'] = require 'scene_intro'
-
-local audio = require 'utils/audio'
-local bgm, bgm_update
-
-director.set_scene(scene_loading(function ()
-  bgm, bgm_update = audio.loop(
-    nil, 0,
-    'aud/bg_饭_0523a.ogg', (36 * 3) / (184.5 / 60),
-    1600 * 4)
-  bgm:setVolume(1)
-  _G['scene_intro'] = require 'scene_intro'
-end))
-
-local sinceAudioUpdate = 0
-
-director.add_update(function (dt)
-  sinceAudioUpdate = sinceAudioUpdate + dt
-  if sinceAudioUpdate >= 0.5 then
-    sinceAudioUpdate = sinceAudioUpdate - 0.5
-    if bgm_update then bgm_update() end
-  end
-  audio.sfx_update(dt)
-end)
+------------ Transition ------------
 
 _G['transition_fade'] = function (r, g, b, dur)
   return {
@@ -78,3 +55,31 @@ _G['transition_fade'] = function (r, g, b, dur)
     end
   }
 end
+
+------------ Audio ------------
+
+local audio = require 'utils/audio'
+local bgm, bgm_update
+
+director.set_scene(require('scene_loading')(function ()
+  bgm, bgm_update = audio.loop(
+    nil, 0,
+    'aud/bg_饭_0523a.ogg', (36 * 3) / (184.5 / 60),
+    1600 * 4)
+  bgm:setVolume(1)
+
+  director.replace_scene(
+    require('scene_intro')(),
+    not true and _G['transition_fade'](0.1, 0.1, 0.1) or nil)
+end, true))
+
+local sinceAudioUpdate = 0
+
+director.add_update(function (dt)
+  sinceAudioUpdate = sinceAudioUpdate + dt
+  if sinceAudioUpdate >= 0.5 then
+    sinceAudioUpdate = sinceAudioUpdate - 0.5
+    if bgm_update then bgm_update() end
+  end
+  audio.sfx_update(dt)
+end)

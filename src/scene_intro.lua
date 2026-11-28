@@ -13,7 +13,7 @@ return function ()
   local btn = button(
     draw.enclose(love.graphics.newText(font(36), 'Start'), 120, 60),
     function ()
-      director.replace_scene(_G['scene_intro'](), _G['transition_fade'](0.1, 0.1, 0.1))
+      director.replace_scene(require('scene_intro')(), _G['transition_fade'](0.1, 0.1, 0.1))
       audio.sfx('newspaper')
     end
   )
