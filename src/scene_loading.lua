@@ -1,3 +1,4 @@
+local director = require 'base/director'
 local draw = require 'utils/draw'
 
 return function (complete_fn)
@@ -32,7 +33,7 @@ return function (complete_fn)
       if progress == total then
         complete_fn()
         print('*finish')  -- This removes the progress text in the web page
-        replaceScene(_G['scene_intro']())
+        director.replace_scene(_G['scene_intro'](), _G['transition_fade'](0.1, 0.1, 0.1))
       end
     end
     local target_x = W * (0.05 + 0.85 * (progress / total))

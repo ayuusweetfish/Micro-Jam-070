@@ -1,27 +1,4 @@
-W = 1280
-H = 720
-
-local isMobile = (love.system.getOS() == 'Android' or love.system.getOS() == 'iOS')
-local isWeb = (love.system.getOS() == 'Web')
-
-love.window.setMode(
-  isWeb and (W / 3 * 2) or W,
-  isWeb and (H / 3 * 2) or H,
-  { fullscreen = false, highdpi = true }
-)
-
-local globalScale, Wx, Hx, offsX, offsY
-
-local updateLogicalDimensions = function ()
-  love.window.setTitle('Game')
-  local wDev, hDev = love.graphics.getDimensions()
-  globalScale = math.min(wDev / W, hDev / H)
-  Wx = wDev / globalScale
-  Hx = hDev / globalScale
-  offsX = (Wx - W) / 2
-  offsY = (Hx - H) / 2
-end
-updateLogicalDimensions()
+local director = require 'base/director'
 
 -- Load font
 local fontSizeFactory = function (path, preload)
@@ -53,132 +30,51 @@ love.graphics.setFont(_G['global_font'](40))
 _G['scene_loading'] = require 'scene_loading'
 _G['scene_intro'] = require 'scene_intro'
 
-local audio = require 'audio'
+local audio = require 'utils/audio'
 local bgm, bgm_update
 
-local curScene = scene_loading(function ()
+director.set_scene(scene_loading(function ()
   bgm, bgm_update = audio.loop(
     nil, 0,
     'aud/bg_饭_0523a.ogg', (36 * 3) / (184.5 / 60),
     1600 * 4)
   bgm:setVolume(1)
   _G['scene_intro'] = require 'scene_intro'
-end)
-local lastScene = nil
-local transitionTimer = 0
-local currentTransition = nil
-local transitions = {}
-_G['transitions'] = transitions
-
-_G['replaceScene'] = function (newScene, transition)
-  lastScene = curScene
-  curScene = newScene
-  transitionTimer = 0
-  currentTransition = transition or transitions['fade'](0.9, 0.9, 0.9)
-end
-
-local mouseScene = nil
-function love.mousepressed(x, y, button, istouch, presses)
-  if button ~= 1 then return end
-  if lastScene ~= nil then return end
-  mouseScene = curScene
-  curScene.press((x - offsX) / globalScale, (y - offsY) / globalScale)
-end
-function love.mousemoved(x, y, button, istouch)
-  curScene.hover((x - offsX) / globalScale, (y - offsY) / globalScale)
-  if mouseScene ~= curScene then return end
-  curScene.move((x - offsX) / globalScale, (y - offsY) / globalScale)
-end
-function love.mousereleased(x, y, button, istouch, presses)
-  if button ~= 1 then return end
-  if mouseScene ~= curScene then return end
-  curScene.release((x - offsX) / globalScale, (y - offsY) / globalScale)
-  mouseScene = nil
-end
-
-local isLCmdDown, isRCmdDown = false, false
-local keyLCmd, keyRCmd =
-  unpack(love.system.getOS() == 'OS X' and {'lgui', 'rgui'} or {'lctrl', 'rctrl'})
-function love.keypressed(key)
-  if key == 'lshift' then
-    if not isMobile and not isWeb then
-      love.window.setFullscreen(not love.window.getFullscreen())
-      updateLogicalDimensions()
-    end
-  elseif key == keyLCmd then isLCmdDown = true
-  elseif key == keyRCmd then isRCmdDown = true
-  elseif key == 'q' and (isLCmdDown or isRCmdDown) then
-    love.event.quit()
-  elseif curScene.key ~= nil then
-    curScene.key(key)
-  end
-end
-function love.keyreleased(key)
-  if key == keyLCmd then isLCmdDown = false
-  elseif key == keyRCmd then isRCmdDown = false
-  elseif curScene.keyrel ~= nil then
-    curScene.keyrel(key)
-  end
-end
-
-local T = 0
-local timeStep = 1 / 240
+end))
 
 local sinceAudioUpdate = 0
 
-function love.update(dt)
-  T = T + dt
-  local count = 0
-  while T > timeStep and count < 16 do
-    T = T - timeStep
-    count = count + 1
-    if lastScene ~= nil then
-      lastScene:update()
-      transitionTimer = transitionTimer + 1
-    end
-    curScene:update()
-  end
-
+director.add_update(function (dt)
   sinceAudioUpdate = sinceAudioUpdate + dt
   if sinceAudioUpdate >= 0.5 then
     sinceAudioUpdate = sinceAudioUpdate - 0.5
     if bgm_update then bgm_update() end
   end
   audio.sfx_update(dt)
-end
+end)
 
-transitions['fade'] = function (r, g, b)
+_G['transition_fade'] = function (r, g, b, dur)
   return {
-    dur = 120,
-    draw = function (x)
+    dur = dur or 120,
+    draw = function (x, lastScene, curScene)
       local opacity = 0
+      local easeCubic = function (x)
+        if x < 0.5 then return x ^ 3 * 4
+        else return 1 - (1 - x) ^ 3 * 4 end
+      end
       if x < 0.5 then
         lastScene:draw()
-        opacity = x * 2
+        opacity = easeCubic(x * 2)
       else
         curScene:draw()
-        opacity = 2 - x * 2
+        opacity = easeCubic(2 - x * 2)
       end
+      local wDev, hDev = love.graphics.getDimensions()
+      love.graphics.push()
+      love.graphics.origin()
       love.graphics.setColor(r, g, b, opacity)
-      love.graphics.rectangle('fill', -offsX, -offsY, Wx, Hx)
+      love.graphics.rectangle('fill', 0, 0, wDev, hDev)
+      love.graphics.pop()
     end
   }
-end
-
-function love.draw()
-  love.graphics.scale(globalScale)
-  love.graphics.setColor(1, 1, 1)
-  love.graphics.push()
-  love.graphics.translate(offsX, offsY)
-  if lastScene ~= nil then
-    local x = transitionTimer / currentTransition.dur
-    currentTransition.draw(x)
-    if x >= 1 then
-      if lastScene.destroy then lastScene.destroy() end
-      lastScene = nil
-    end
-  else
-    curScene.draw()
-  end
-  love.graphics.pop()
 end

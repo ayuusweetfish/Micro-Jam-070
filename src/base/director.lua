@@ -1,0 +1,135 @@
+W = 1280
+H = 720
+
+local isMobile = (love.system.getOS() == 'Android' or love.system.getOS() == 'iOS')
+local isWeb = (love.system.getOS() == 'Web')
+
+love.window.setMode(
+  isWeb and (W / 3 * 2) or W,
+  isWeb and (H / 3 * 2) or H,
+  { fullscreen = false, highdpi = true }
+)
+
+local globalScale, Wx, Hx, offsX, offsY
+
+local updateLogicalDimensions = function ()
+  love.window.setTitle('Game')
+  local wDev, hDev = love.graphics.getDimensions()
+  globalScale = math.min(wDev / W, hDev / H)
+  Wx = wDev / globalScale
+  Hx = hDev / globalScale
+  offsX = (Wx - W) / 2
+  offsY = (Hx - H) / 2
+end
+updateLogicalDimensions()
+
+local curScene = nil
+local lastScene = nil
+local transitionTimer = 0
+local currentTransition = nil
+
+local set_scene = function (s)
+  curScene = s
+end
+
+local replace_scene = function (newScene, transition)
+  lastScene = curScene
+  curScene = newScene
+  transitionTimer = 0
+  currentTransition = transition or {
+    dur = 0,
+    draw = function (x, lastScene, curScene) end,
+  }
+end
+
+local mouseScene = nil
+function love.mousepressed(x, y, button, istouch, presses)
+  if button ~= 1 then return end
+  if lastScene ~= nil then return end
+  mouseScene = curScene
+  curScene.press((x - offsX) / globalScale, (y - offsY) / globalScale)
+end
+function love.mousemoved(x, y, button, istouch)
+  curScene.hover((x - offsX) / globalScale, (y - offsY) / globalScale)
+  if mouseScene ~= curScene then return end
+  curScene.move((x - offsX) / globalScale, (y - offsY) / globalScale)
+end
+function love.mousereleased(x, y, button, istouch, presses)
+  if button ~= 1 then return end
+  if mouseScene ~= curScene then return end
+  curScene.release((x - offsX) / globalScale, (y - offsY) / globalScale)
+  mouseScene = nil
+end
+
+local isLCmdDown, isRCmdDown = false, false
+local keyLCmd, keyRCmd =
+  unpack(love.system.getOS() == 'OS X' and {'lgui', 'rgui'} or {'lctrl', 'rctrl'})
+function love.keypressed(key)
+  if key == 'lshift' then
+    if not isMobile and not isWeb then
+      love.window.setFullscreen(not love.window.getFullscreen())
+      updateLogicalDimensions()
+    end
+  elseif key == keyLCmd then isLCmdDown = true
+  elseif key == keyRCmd then isRCmdDown = true
+  elseif key == 'q' and (isLCmdDown or isRCmdDown) then
+    love.event.quit()
+  elseif curScene.key ~= nil then
+    curScene.keypress(key)
+  end
+end
+function love.keyreleased(key)
+  if key == keyLCmd then isLCmdDown = false
+  elseif key == keyRCmd then isRCmdDown = false
+  elseif curScene.keyrel ~= nil then
+    curScene.keyrel(key)
+  end
+end
+
+local T = 0
+local timeStep = 1 / 240
+local extraUpdateFns = {}
+
+function love.update(dt)
+  T = T + dt
+  local count = 0
+  while T > timeStep and count < 16 do
+    T = T - timeStep
+    count = count + 1
+    if lastScene ~= nil then
+      lastScene:update()
+      transitionTimer = transitionTimer + 1
+    end
+    curScene:update()
+
+    for i = 1, #extraUpdateFns do extraUpdateFns[i](dt) end
+  end
+end
+
+local add_update = function (fn)
+  extraUpdateFns[#extraUpdateFns + 1] = fn
+end
+
+function love.draw()
+  love.graphics.scale(globalScale)
+  love.graphics.setColor(1, 1, 1)
+  love.graphics.push()
+  love.graphics.translate(offsX, offsY)
+  if lastScene ~= nil then
+    local x = transitionTimer / currentTransition.dur
+    currentTransition.draw(x, lastScene, curScene)
+    if x >= 1 then
+      if lastScene.destroy then lastScene.destroy() end
+      lastScene = nil
+    end
+  else
+    curScene.draw()
+  end
+  love.graphics.pop()
+end
+
+return {
+  set_scene = set_scene,
+  replace_scene = replace_scene,
+  add_update = add_update,
+}

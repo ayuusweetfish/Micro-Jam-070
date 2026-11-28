@@ -1,6 +1,7 @@
+local director = require 'base/director'
 local draw = require 'utils/draw'
+local audio = require 'utils/audio'
 local button = require 'utils/button'
-local audio = require 'audio'
 
 return function ()
   local s = {}
@@ -12,7 +13,7 @@ return function ()
   local btn = button(
     draw.enclose(love.graphics.newText(font(36), 'Start'), 120, 60),
     function ()
-      replaceScene(_G['scene_intro'](), transitions['fade'](0.1, 0.1, 0.1))
+      director.replace_scene(_G['scene_intro'](), _G['transition_fade'](0.1, 0.1, 0.1))
       audio.sfx('newspaper')
     end
   )
@@ -35,8 +36,11 @@ return function ()
     for i = 1, #buttons do if buttons[i].release(x, y) then return true end end
   end
 
+  local T = 0
+
   s.update = function ()
     for i = 1, #buttons do buttons[i].update() end
+    T = T + 1
   end
 
   s.draw = function ()
@@ -47,6 +51,11 @@ return function ()
 
     love.graphics.setColor(0.1, 0.1, 0.1)
     for i = 1, #buttons do buttons[i].draw() end
+
+    love.graphics.setColor(1, 1, 1)
+    draw.img('blossom',
+      W * (0.8 + math.sin(T / 100) * 0.1),
+      H * (0.8 + math.cos(T / 100) * 0.1))
   end
 
   s.destroy = function ()
