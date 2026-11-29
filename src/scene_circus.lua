@@ -21,6 +21,13 @@ local DIZZY_TIME = 8
 local DIZZY_IMPACT_SPEED = 720
 local BALANCE_SPEED_LIMIT = 200
 local BALANCE_BRAKING = 8
+local TUTORIAL_WAIT = 2
+local TUTORIAL_WARN = 5
+local TUTORIAL_FREEZE_AT = 3
+local TUTORIAL_DROP = { x = 640, y = FLOOR_Y - 30 }
+-- CIRCUS_TUTORIAL enables the guided first show for this session.
+local TUTORIAL_ENABLED = os.getenv('CIRCUS_TUTORIAL') ~= nil
+local tutorialSeen = false
 
 local C = {
   gold = { 1.00, 0.79, 0.30 },
@@ -99,6 +106,8 @@ return function ()
   local stagehands = {}
   local dragging = nil
   local spot = nil
+  local tutorial = nil
+  local finishTutorial
   local world = nil
   local floorFixture
   local firstSpotDelay = 0
@@ -112,6 +121,14 @@ return function ()
   confirmBtn.x = W / 2
   confirmBtn.y = 492
   confirmBtn.enabled = false
+
+  local closeLabel = love.graphics.newText(font(30), 'START SHOW')
+  local closeBtn = button(draw.enclose(closeLabel, 260, 70), function ()
+    if finishTutorial then finishTutorial() end
+  end)
+  closeBtn.x = W / 2
+  closeBtn.y = 582
+  closeBtn.enabled = false
 
   ---------------------------------------------------------------------------
   -- Small helpers
@@ -348,6 +365,7 @@ return function ()
     local kind = h.prop
     h.carrying = true
     local o = newObject(kind, x, y)
+    if h.tutorial then o.outfit = h.propObj.outfit end
     makeBody(o, false)
     o.held = true
     dragging = { obj = o, offer = h }
@@ -482,12 +500,14 @@ return function ()
     spot = nil
     stagehands = {}
     floats = {}
+    tutorial = nil
     score = 0
     eggs = 0
     eggShake = 0
     titleRise = 2
     overTimer = 0
     confirmBtn.enabled = false
+    closeBtn.enabled = false
   end
 
   local function startGame()
@@ -504,6 +524,20 @@ return function ()
     performerCount = 0
     firstSpotDelay = 3.2
     stagehandTimer = 6.5
+    tutorial = nil
+    closeBtn.enabled = false
+
+    if TUTORIAL_ENABLED and not tutorialSeen then
+      tutorial = { phase = 'offer', t = 0 }
+      stagehands[1] = {
+        side = 'left', age = 0, life = math.huge,
+        prop = 'performer', carrying = false, leaving = false,
+        leaveTimer = 0, tutorial = true,
+        propObj = newObject('performer', 0, 0),
+      }
+      print('[circus] tutorial start')
+      return
+    end
 
     addObject('crate', 300, FLOOR_Y - 31)
     addObject('performer', 430, FLOOR_Y - 24)
@@ -516,6 +550,13 @@ return function ()
     addObject('crate', 703, FLOOR_Y - 31)
     addObject('plank', 532, FLOOR_Y - 8)
     print('[circus] game start')
+  end
+
+  finishTutorial = function ()
+    if tutorial == nil or tutorial.phase ~= 'rules' then return end
+    tutorialSeen = true
+    print('[circus] tutorial complete')
+    startGame()
   end
 
   local function beginDrag(o, x, y)
@@ -751,14 +792,14 @@ return function ()
     updateRiders()
   end
 
-  local function updateStagehands(dt)
+  local function updateStagehands(dt, allowSpawn)
     for i = #stagehands, 1, -1 do
       local h = stagehands[i]
       h.age = h.age + dt
       if h.leaving then
         h.leaveTimer = h.leaveTimer - dt
         if h.leaveTimer <= 0 then table.remove(stagehands, i) end
-      elseif h.age >= h.life then
+      elseif not h.tutorial and h.age >= h.life then
         if not h.carrying then
           h.leaving = true
           h.leaveTimer = 0.6
@@ -767,6 +808,7 @@ return function ()
       end
     end
 
+    if allowSpawn == false then return end
     stagehandTimer = stagehandTimer - dt
     if stagehandTimer <= 0 then
       if spawnStagehand() then
@@ -777,13 +819,91 @@ return function ()
     end
   end
 
+  ---------------------------------------------------------------------------
+  -- Tutorial
+
+  local function tutorialPerformer()
+    for i = 1, #objects do
+      if objects[i].kind == 'performer' then return objects[i] end
+    end
+  end
+
+  local function spawnTutorialSpot(p)
+    local r = 106
+    local lo, hi
+    if p.x < W / 2 then
+      lo = math.max(PLAY.x1 + r + 20, W * 0.62)
+      hi = math.min(PLAY.x2 - r - 20, W * 0.80)
+    else
+      lo = math.max(PLAY.x1 + r + 20, W * 0.20)
+      hi = math.min(PLAY.x2 - r - 20, W * 0.38)
+    end
+    spot = {
+      phase = 'warn', t = 0,
+      warn = TUTORIAL_WARN, onDuration = 0.9, fadeDuration = 0.4,
+      x = love.math.random(lo, hi), y = FLOOR_Y - 60, r = r, high = false,
+      freezeAfter = TUTORIAL_FREEZE_AT, frozen = false,
+    }
+    print(string.format('[circus] tutorial spot at %d,%d r=%d', spot.x, spot.y, r))
+  end
+
+  local function updateTutorialSpot(dt)
+    local p = tutorialPerformer()
+    local inside = p ~= nil and circleHit(p, spot.x, spot.y, spot.r)
+    tutorial.frozen = not inside and spot.t >= spot.freezeAfter
+    spot.frozen = tutorial.frozen
+    if not tutorial.frozen then spot.t = spot.t + dt end
+    if spot.t < spot.warn then return end
+
+    if inside then
+      score = score + 1
+      addFloat('+1', p.x, p.y - 52, C.gold, 30)
+    end
+    spot.phase = 'on'
+    spot.t = 0.12
+    spot.frozen = false
+    tutorial.phase = 'rules'
+    tutorial.frozen = false
+    if dragging then endDrag() end
+    closeBtn.enabled = true
+    print(string.format('[circus] tutorial spotlight: score=%d', score))
+  end
+
+  local function updateTutorial(dt)
+    updateStagehands(dt, false)
+
+    if tutorial.phase == 'offer' then
+      if tutorialPerformer() then
+        tutorial.phase = 'placed'
+        tutorial.t = 0
+        print('[circus] tutorial performer placed')
+      end
+    elseif tutorial.phase == 'placed' then
+      local p = tutorialPerformer()
+      if p and not p.held then
+        tutorial.t = tutorial.t + dt
+        if tutorial.t >= TUTORIAL_WAIT then
+          spawnTutorialSpot(p)
+          tutorial.phase = 'warn'
+          tutorial.t = 0
+        end
+      end
+    elseif tutorial.phase == 'warn' then
+      updateTutorialSpot(dt)
+    end
+  end
+
   local function updatePlaying(dt)
     if titleRise < 1.2 then titleRise = titleRise + dt end
     updatePerformers(dt)
     updatePhysics(dt)
     if state ~= 'playing' then return end
-    updateStagehands(dt)
-    updateSpot(dt)
+    if tutorial then
+      updateTutorial(dt)
+    else
+      updateStagehands(dt)
+      updateSpot(dt)
+    end
   end
 
   ---------------------------------------------------------------------------
@@ -1014,7 +1134,11 @@ return function ()
 
       local remain = math.max(0, spot.warn - spot.t)
       printCentered(string.format('%.1f', remain), 34, x, y - r - 34, light)
-      printCentered('SPOTLIGHT', 16, x, y - r - 62, light, 0.75)
+      if spot.frozen then
+        printCentered('DRAG INTO THE LIGHT', 16, x, y - r - 62, light)
+      else
+        printCentered('SPOTLIGHT', 16, x, y - r - 62, light, 0.75)
+      end
       if high then
         printCentered('HIGH x2', 22, x, y + r + 28, light)
       end
@@ -1086,8 +1210,10 @@ return function ()
 
     love.graphics.setFont(font(15))
     love.graphics.setColor(0.20, 0.20, 0.22, 1)
-    local remain = math.max(0, math.ceil(h.life - h.age))
-    love.graphics.print(string.format('%ds', remain), bx - 10, by - bh / 2 + 7)
+    if not h.tutorial then
+      local remain = math.max(0, math.ceil(h.life - h.age))
+      love.graphics.print(string.format('%ds', remain), bx - 10, by - bh / 2 + 7)
+    end
 
     if h.prop and not h.carrying then
       love.graphics.push()
@@ -1112,6 +1238,65 @@ return function ()
       love.graphics.setColor(0.20, 0.20, 0.22, 1)
       love.graphics.setFont(font(22))
       love.graphics.print('...', bx - 11, by - 8)
+    end
+  end
+
+  ---------------------------------------------------------------------------
+  -- Tutorial hints
+
+  local function drawHand(x, y, alpha, scale)
+    love.graphics.push()
+    love.graphics.translate(x, y)
+    love.graphics.scale(scale or 1)
+    love.graphics.setColor(0.05, 0.05, 0.06, 0.45 * alpha)
+    love.graphics.circle('fill', 2, 4, 24)
+    love.graphics.setColor(1, 0.97, 0.84, alpha)
+    love.graphics.rectangle('fill', -12, -4, 25, 26, 10)
+    love.graphics.rectangle('fill', -12, -18, 5.5, 18, 2.75)
+    love.graphics.rectangle('fill', -5.5, -22, 5.5, 22, 2.75)
+    love.graphics.rectangle('fill', 1, -20, 5.5, 20, 2.75)
+    love.graphics.rectangle('fill', 7.5, -15, 5.5, 16, 2.75)
+    love.graphics.push()
+    love.graphics.translate(-13, 8)
+    love.graphics.rotate(-0.75)
+    love.graphics.rectangle('fill', -9, -3.5, 13, 7, 3.5)
+    love.graphics.pop()
+    love.graphics.setColor(0.94, 0.62, 0.20, alpha)
+    love.graphics.rectangle('fill', -12, 18, 25, 5, 2.5)
+    love.graphics.pop()
+  end
+
+  local function drawHintHand(x1, y1, x2, y2, period)
+    period = period or 1.7
+    local cycle = (now % period) / period
+    local t = math.min(1, cycle / 0.6)
+    local ease = t * t * (3 - 2 * t)
+    local alpha = math.min(1, cycle / 0.08)
+    if cycle > 0.72 then
+      alpha = alpha * math.max(0, 1 - (cycle - 0.72) / 0.28)
+    end
+    love.graphics.setColor(1, 0.86, 0.45, 0.55 * alpha)
+    love.graphics.setLineWidth(2)
+    love.graphics.circle('line', x2, y2, 16 + math.sin(now * 5) * 4)
+    drawHand(
+      x1 + (x2 - x1) * ease,
+      y1 + (y2 - y1) * ease + math.sin(now * 9) * 2,
+      alpha, 1)
+  end
+
+  local function drawTutorialHand()
+    if tutorial == nil then return end
+    if tutorial.phase == 'offer' then
+      if dragging then return end
+      local h = stagehands[1]
+      if h == nil then return end
+      local bx, by = bubbleCenter(h)
+      drawHintHand(bx, by + 10, TUTORIAL_DROP.x, TUTORIAL_DROP.y, 1.7)
+    elseif tutorial.phase == 'warn' and tutorial.frozen then
+      local p = tutorialPerformer()
+      if p and spot then
+        drawHintHand(p.x, p.y - 20, spot.x, spot.y, 1.4)
+      end
     end
   end
 
@@ -1229,6 +1414,61 @@ return function ()
     end
   end
 
+  local function drawMiniPerformer(x, y, scale)
+    love.graphics.push()
+    love.graphics.translate(x, y)
+    love.graphics.scale(scale)
+    drawPerformer({ x = 0, y = 0, r = 24, outfit = OUTFITS[1],
+      lean = 0, angle = 0, seed = 0, fatigueTime = 0, dizzyTime = 0,
+      held = false })
+    love.graphics.pop()
+  end
+
+  local function drawMiniBall(x, y, scale)
+    love.graphics.push()
+    love.graphics.translate(x, y)
+    love.graphics.scale(scale)
+    drawBall({ x = 0, y = 0, r = 28, angle = 0 })
+    love.graphics.pop()
+  end
+
+  local function drawRules()
+    love.graphics.setColor(0, 0, 0, 0.72)
+    love.graphics.rectangle('fill', 0, 0, W, H)
+    local px, py, pw, ph = W / 2 - 360, 84, 720, 552
+    love.graphics.setColor(0.06, 0.06, 0.07, 1)
+    love.graphics.rectangle('fill', px, py, pw, ph)
+    love.graphics.setColor(0.85, 0.85, 0.87, 1)
+    love.graphics.setLineWidth(2)
+    love.graphics.rectangle('line', px, py, pw, ph)
+
+    printCentered('HOW TO SCORE', 44, W / 2, py + 56, C.gold)
+    printCentered('PUT PERFORMERS IN THE SPOTLIGHT', 16, W / 2, py + 100, C.gray, 0.9)
+
+    local function rule(text, rowY)
+      love.graphics.setFont(font(26))
+      love.graphics.setColor(0.93, 0.93, 0.93, 1)
+      love.graphics.print(text, 500, rowY - font(26):getHeight() / 2)
+    end
+
+    local row1 = py + 180
+    drawMiniPerformer(400, row1, 0.7)
+    rule('PERFORMER = 1 PT', row1)
+
+    local row2 = py + 295
+    drawMiniBall(400, row2 + 28, 0.55)
+    drawMiniPerformer(400, row2 - 8, 0.55)
+    rule('PERFORMER ON BALL = 2X PT', row2)
+
+    local row3 = py + 410
+    drawMiniPerformer(400, row3 + 20, 0.55)
+    drawMiniPerformer(400, row3 - 20, 0.55)
+    rule('STACKED PERFORMERS = 2X PT', row3)
+
+    love.graphics.setColor(0.93, 0.93, 0.93, 1)
+    closeBtn:draw()
+  end
+
   ---------------------------------------------------------------------------
   -- Scene callbacks
 
@@ -1239,6 +1479,10 @@ return function ()
     end
     if state == 'over' then
       if overTimer > 0.55 then confirmBtn.press(x, y) end
+      return
+    end
+    if tutorial and tutorial.phase == 'rules' then
+      closeBtn.press(x, y)
       return
     end
     if state ~= 'playing' or dragging then return end
@@ -1282,6 +1526,10 @@ return function ()
       confirmBtn.move(x, y)
       return
     end
+    if tutorial and tutorial.phase == 'rules' then
+      closeBtn.move(x, y)
+      return
+    end
     if state ~= 'playing' or dragging == nil then return end
     if dragging.offer then
       placeOffer(x, y)
@@ -1293,6 +1541,10 @@ return function ()
   s.release = function (x, y)
     if state == 'over' then
       confirmBtn.release(x, y)
+      return
+    end
+    if tutorial and tutorial.phase == 'rules' then
+      closeBtn.release(x, y)
       return
     end
     if state == 'playing' and dragging then
@@ -1315,6 +1567,9 @@ return function ()
       confirmBtn.enabled = overTimer > 0.55
       confirmBtn:update()
     end
+    if tutorial and tutorial.phase == 'rules' then
+      closeBtn:update()
+    end
   end
 
   s.draw = function ()
@@ -1322,6 +1577,7 @@ return function ()
     drawObjects()
     drawSpot()
     for i = 1, #stagehands do drawStagehand(stagehands[i]) end
+    if tutorial then drawTutorialHand() end
     drawTitle()
     if state ~= 'title' then drawHUD() end
     drawFloats()
@@ -1333,6 +1589,7 @@ return function ()
       0, 703, W, 'center')
 
     if state == 'over' then drawOver() end
+    if tutorial and tutorial.phase == 'rules' then drawRules() end
   end
 
   s.destroy = function ()
