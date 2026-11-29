@@ -1072,12 +1072,6 @@ return function ()
 
     if spot.phase == 'warn' then
       drawHintSpots(light)
-
-      love.graphics.setColor(light[1], light[2], light[3], 0.95)
-      love.graphics.setLineWidth(2)
-      love.graphics.line(x - 13, y, x + 13, y)
-      love.graphics.line(x, y - 13, x, y + 13)
-      love.graphics.circle('line', x, y, 7)
     else
       local a
       if spot.phase == 'on' then
