@@ -703,11 +703,9 @@ return function ()
     if p.riding or ball.rider then return false end
     local dx, dy = p.x - ball.x, p.y - ball.y
     if dy >= 0 then return false end
-    local feet = p.y + 24
-    if feet > ball.y - ball.r + 12 then return false end
     local dist = math.sqrt(dx * dx + dy * dy)
     local angle = math.deg(math.atan2(math.abs(dx), -dy))
-    return angle < 60 and dist <= ball.r + 24 + 28
+    return angle < 60 and dist <= ball.r + 24 + 10
   end
 
   local function knockPerformer(p, ball)
