@@ -1,6 +1,6 @@
 cd "$(dirname "$0")/.."
 
-LOVE_FILE="/tmp/build.love"
+LOVE_FILE=${LOVE_FILE:-"/tmp/build.love"}
 JS_RUN=${JS_RUN:-"deno run"}
 
 t=$(mktemp -d)
