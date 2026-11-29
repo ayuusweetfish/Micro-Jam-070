@@ -24,6 +24,7 @@ local BALANCE_BRAKING = 8
 local TUTORIAL_WAIT = 2
 local TUTORIAL_WARN = 5
 local TUTORIAL_FREEZE_AT = 3
+local TUTORIAL_RESULT_DELAY = 3
 local TUTORIAL_DROP = { x = 640, y = FLOOR_Y - 30 }
 -- CIRCUS_TUTORIAL enables the guided first show for this session.
 local TUTORIAL_ENABLED = os.getenv('CIRCUS_TUTORIAL') ~= nil
@@ -850,8 +851,11 @@ return function ()
   local function updateTutorialSpot(dt)
     local p = tutorialPerformer()
     local inside = p ~= nil and circleHit(p, spot.x, spot.y, spot.r)
-    tutorial.frozen = not inside and spot.t >= spot.freezeAfter
+    local ready = inside and p and not p.held
+    tutorial.inside = inside
+    tutorial.frozen = not ready and spot.t >= spot.freezeAfter
     spot.frozen = tutorial.frozen
+    spot.inside = inside
     if not tutorial.frozen then spot.t = spot.t + dt end
     if spot.t < spot.warn then return end
 
@@ -860,12 +864,12 @@ return function ()
       addFloat('+1', p.x, p.y - 52, C.gold, 30)
     end
     spot.phase = 'on'
-    spot.t = 0.12
+    spot.t = 0
     spot.frozen = false
-    tutorial.phase = 'rules'
+    tutorial.phase = 'result'
+    tutorial.t = 0
     tutorial.frozen = false
     if dragging then endDrag() end
-    closeBtn.enabled = true
     print(string.format('[circus] tutorial spotlight: score=%d', score))
   end
 
@@ -890,6 +894,21 @@ return function ()
       end
     elseif tutorial.phase == 'warn' then
       updateTutorialSpot(dt)
+    elseif tutorial.phase == 'result' then
+      tutorial.t = tutorial.t + dt
+      if spot.phase == 'on' then
+        spot.t = spot.t + dt
+        if spot.t >= spot.onDuration then
+          spot.phase = 'fade'
+          spot.t = 0
+        end
+      elseif spot.phase == 'fade' then
+        spot.t = math.min(spot.fadeDuration, spot.t + dt)
+      end
+      if tutorial.t >= TUTORIAL_RESULT_DELAY then
+        tutorial.phase = 'rules'
+        closeBtn.enabled = true
+      end
     end
   end
 
@@ -1135,7 +1154,8 @@ return function ()
       local remain = math.max(0, spot.warn - spot.t)
       printCentered(string.format('%.1f', remain), 34, x, y - r - 34, light)
       if spot.frozen then
-        printCentered('DRAG INTO THE LIGHT', 16, x, y - r - 62, light)
+        local hint = spot.inside and 'RELEASE IN THE LIGHT' or 'DRAG INTO THE LIGHT'
+        printCentered(hint, 16, x, y - r - 62, light)
       else
         printCentered('SPOTLIGHT', 16, x, y - r - 62, light, 0.75)
       end
@@ -1292,7 +1312,7 @@ return function ()
       if h == nil then return end
       local bx, by = bubbleCenter(h)
       drawHintHand(bx, by + 10, TUTORIAL_DROP.x, TUTORIAL_DROP.y, 1.7)
-    elseif tutorial.phase == 'warn' and tutorial.frozen then
+    elseif tutorial.phase == 'warn' and tutorial.frozen and not tutorial.inside then
       local p = tutorialPerformer()
       if p and spot then
         drawHintHand(p.x, p.y - 20, spot.x, spot.y, 1.4)
@@ -1485,6 +1505,7 @@ return function ()
       closeBtn.press(x, y)
       return
     end
+    if tutorial and tutorial.phase == 'result' then return end
     if state ~= 'playing' or dragging then return end
 
     -- Speech bubbles first.
