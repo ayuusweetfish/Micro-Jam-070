@@ -69,7 +69,7 @@ director.set_scene(require('scene_loading')(function ()
     nil, 0,
     'aud/bg_饭_0523a.ogg', (36 * 3) / (184.5 / 60),
     1600 * 4)
-  bgm:setVolume(1)
+  bgm:setVolume(0)
 
   director.replace_scene(
     require('scene_test')(),
