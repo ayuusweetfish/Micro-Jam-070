@@ -765,7 +765,6 @@ return function ()
     if state ~= 'playing' then return end
     local ball, actor = pairOf(fa, fb)
     if ball == nil or actor == nil then return end
-    if ball.held or actor.held then return end
     if actor.state ~= 'awake' or actor.riding then return end
     if canMount(actor, ball) then return end
     local vx, vy = ball.body:getLinearVelocity()
@@ -777,14 +776,11 @@ return function ()
     if state ~= 'playing' then return end
     local ball, actor = pairOf(fa, fb)
     if ball == nil or actor == nil then return end
-    -- While the player is dragging either body, suppress ball/performer
-    -- contact so that placement is not fouled by a physics shove.
-    if ball.held or actor.held then
-      contact:setEnabled(false)
-      return
-    end
+    -- A grabbed body still keeps its collision volume. Only a pair that is
+    -- about to be welded (performer standing on the ball) has its contact
+    -- suppressed, so the two bodies can settle into the joint.
     if actor.state ~= 'awake' or actor.riding then return end
-    if canMount(actor, ball) then
+    if not ball.held and not actor.held and canMount(actor, ball) then
       contact:setEnabled(false)
     end
   end
