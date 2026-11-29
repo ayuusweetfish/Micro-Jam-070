@@ -30,6 +30,22 @@ local TUTORIAL_DROP = { x = 640, y = FLOOR_Y - 30 }
 local TUTORIAL_ENABLED = os.getenv('CIRCUS_TUTORIAL') ~= nil
 local tutorialSeen = false
 
+-- Hint lights swing quickly on a narrow ellipse around the spot.
+local HINT = {
+  rx = 100, ry = 38,
+  spin = 2.6, drift = 0.8,
+  scale = 1.35,
+  join = 3.0, merge = 0.5,
+  -- The main trio keeps a small spread; the fourth is a random extra.
+  spread = { angle = 0.04, tilt = 0.04, spin = 0.015, drift = 0.06,
+    track = 0.04, skew = 0.06, scale = 0.02 },
+  fourth = {
+    speed = 1.3,
+    spread = { angle = 0.2, tilt = 0.2, spin = 0.15, drift = 0.5,
+      track = 0.25, skew = 0.45, scale = 0.2 },
+  },
+}
+
 local C = {
   gold = { 1.00, 0.79, 0.30 },
   egg = { 0.68, 0.80, 0.38 },
@@ -403,6 +419,36 @@ return function ()
   ---------------------------------------------------------------------------
   -- Spotlight
 
+  local function newHintLight(angle, tilt, spread, speed)
+    local function vary(amount)
+      return 1 + (love.math.random() * 2 - 1) * amount
+    end
+    return {
+      angle = angle + (love.math.random() * 2 - 1) * spread.angle,
+      tilt = tilt + (love.math.random() * 2 - 1) * spread.tilt,
+      spin = HINT.spin * (speed or 1) * vary(spread.spin),
+      drift = HINT.drift * vary(spread.drift),
+      rx = HINT.rx * vary(spread.track),
+      ry = HINT.ry * vary(spread.track),
+      skew = (love.math.random() * 2 - 1) * spread.skew,
+      scale = HINT.scale * vary(spread.scale),
+    }
+  end
+
+  local function newHintLights()
+    local lights = {}
+    local base = love.math.random() * math.pi * 2
+    for i = 0, 2 do
+      local a = base + i * math.pi * 2 / 3
+      lights[i + 1] = newHintLight(a, a, HINT.spread)
+    end
+    lights[4] = newHintLight(
+      love.math.random() * math.pi * 2,
+      love.math.random() * math.pi * 2,
+      HINT.fourth.spread, HINT.fourth.speed)
+    return lights
+  end
+
   local function spawnSpot()
     local high = love.math.random() < 0.35
     local r = high and 80 or 106
@@ -412,7 +458,7 @@ return function ()
     spot = {
       phase = 'warn', t = 0,
       warn = 8.0, onDuration = 0.9, fadeDuration = 0.4,
-      x = x, y = y, r = r, high = high,
+      x = x, y = y, r = r, high = high, lights = newHintLights(),
     }
     print(string.format('[circus] spot %s at %d,%d r=%d',
       high and 'HIGH' or 'normal', x, y, r))
@@ -843,6 +889,7 @@ return function ()
       phase = 'warn', t = 0,
       warn = TUTORIAL_WARN, onDuration = 0.9, fadeDuration = 0.4,
       x = love.math.random(lo, hi), y = FLOOR_Y - 60, r = r, high = false,
+      lights = newHintLights(), tutorial = true,
       freezeAfter = TUTORIAL_FREEZE_AT, frozen = false,
     }
     print(string.format('[circus] tutorial spot at %d,%d r=%d', spot.x, spot.y, r))
@@ -1127,40 +1174,66 @@ return function ()
   ---------------------------------------------------------------------------
   -- Spotlight
 
+  local function drawHintSpots(light)
+    -- Pale, bigger versions of the spot; they merge into it at the end.
+    local remain = spot.warn - spot.t
+    local e = clamp((HINT.merge - remain) / HINT.merge, 0, 1)
+    e = e * e * (3 - 2 * e)
+    local count = remain > HINT.join and 3 or 4
+
+    -- Centre only the main trio; the fourth light moves independently.
+    local sumX, sumY = 0, 0
+    for i, h in ipairs(spot.lights) do
+      local phase = h.angle + spot.t * h.spin
+      local track = h.tilt + spot.t * h.drift
+      local tc, ts = math.cos(track), math.sin(track)
+      local ox = math.cos(phase) * h.rx
+      local oy = math.sin(phase) * h.ry
+      local sx = ox + oy * h.skew
+      h.x = spot.x + sx * tc - oy * ts
+      h.y = spot.y + sx * ts + oy * tc
+      -- The fourth light fades in as it joins.
+      h.a = i == 4 and clamp((HINT.join - remain) / 0.3, 0, 1) or 1
+      if i <= 3 then
+        sumX = sumX + h.x
+        sumY = sumY + h.y
+      end
+    end
+    local shiftX = sumX / 3 - spot.x
+    local shiftY = sumY / 3 - spot.y
+
+    love.graphics.setBlendMode('add')
+    for i = 1, count do
+      local h = spot.lights[i]
+      local x = h.x - shiftX
+      local y = h.y - shiftY
+      local r = spot.r * h.scale
+      x = x + (spot.x - x) * e
+      y = y + (spot.y - y) * e
+      r = r + (spot.r - r) * e
+
+      love.graphics.setColor(light[1], light[2], light[3], 0.05 * h.a)
+      love.graphics.circle('fill', x, y, r)
+    end
+    love.graphics.setBlendMode('alpha')
+  end
+
   local function drawSpot()
     if spot == nil then return end
-    local high = spot.high
-    local light = high and { 1.0, 0.78, 0.25 } or { 1.0, 0.94, 0.62 }
+    -- No visual difference between normal and high spots for now.
+    local light = { 1.0, 0.93, 0.60 }
     local x, y, r = spot.x, spot.y, spot.r
 
     if spot.phase == 'warn' then
-      love.graphics.setColor(light[1], light[2], light[3], 0.06)
-      love.graphics.polygon('fill', x - 22, STAGE.y, x + 22, STAGE.y, x + r, y, x - r, y)
-
-      love.graphics.setColor(light[1], light[2], light[3], 0.9)
-      love.graphics.setLineWidth(2)
-      dashedCircle(x, y, r, 30, 0.55)
-      if high then
-        love.graphics.setColor(light[1], light[2], light[3], 0.5)
-        dashedCircle(x, y, r + 13, 16, 0.5)
-      end
-
-      love.graphics.setColor(light[1], light[2], light[3], 0.95)
-      love.graphics.setLineWidth(2)
-      love.graphics.line(x - 13, y, x + 13, y)
-      love.graphics.line(x, y - 13, x, y + 13)
-      love.graphics.circle('line', x, y, 7)
-
-      local remain = math.max(0, spot.warn - spot.t)
-      printCentered(string.format('%.1f', remain), 34, x, y - r - 34, light)
-      if spot.frozen then
-        local hint = spot.inside and 'RELEASE IN THE LIGHT' or 'DRAG INTO THE LIGHT'
-        printCentered(hint, 16, x, y - r - 62, light)
-      else
-        printCentered('SPOTLIGHT', 16, x, y - r - 62, light, 0.75)
-      end
-      if high then
-        printCentered('HIGH x2', 22, x, y + r + 28, light)
+      drawHintSpots(light)
+      if spot.tutorial then
+        love.graphics.setColor(light[1], light[2], light[3], 0.9)
+        love.graphics.setLineWidth(2)
+        dashedCircle(x, y, r, 30, 0.55)
+        if spot.frozen then
+          local hint = spot.inside and 'RELEASE IN THE LIGHT' or 'DRAG INTO THE LIGHT'
+          printCentered(hint, 16, x, y - r - 20, light)
+        end
       end
     else
       local a
@@ -1180,11 +1253,6 @@ return function ()
       love.graphics.setColor(light[1], light[2], light[3], 0.95 * a)
       love.graphics.setLineWidth(3)
       love.graphics.circle('line', x, y, r)
-      if high then
-        love.graphics.setColor(light[1], light[2], light[3], 0.6 * a)
-        love.graphics.setLineWidth(2)
-        love.graphics.circle('line', x, y, r + 14)
-      end
     end
   end
 
