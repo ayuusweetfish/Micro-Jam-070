@@ -154,6 +154,93 @@ function love.draw()
   love.graphics.pop()
 end
 
+-- Scripted replay, activated by REPLAY_SCRIPT. Screenshots go to REPLAY_DIR.
+-- Lines: <seconds> <action> [args]
+--   move <x> <y> | press <x> <y> | release <x> <y>
+--   keydown <key> | keyup <key>
+--   screenshot <name.png>
+-- Coordinates are in game space (WxH).
+local replay_script = os.getenv('REPLAY_SCRIPT')
+if replay_script ~= nil then
+  local out_dir = os.getenv('REPLAY_DIR') or '/tmp/replay'
+  os.execute('mkdir -p ' .. string.format('%q', out_dir))
+
+  local events = {}
+  for line in io.lines(replay_script) do
+    local time, action, a, b =
+      line:match('^%s*(%S+)%s+(%S+)%s*(%S*)%s*(%S*)')
+    time = time and tonumber(time)
+    if time and action then
+      events[#events + 1] = { time = time, action = action, a = a, b = b }
+    end
+  end
+
+  local orig_update = love.update
+  local index = 1
+  local elapsed = 0
+  local doneAt = nil
+  local pending = 0
+
+  local function capture(name)
+    pending = pending + 1
+    love.graphics.captureScreenshot(function (image)
+      local path = out_dir .. '/' .. name
+      local file, err = io.open(path, 'wb')
+      if file then
+        file:write(image:encode('png'):getString())
+        file:close()
+      else
+        print('replay: cannot write ' .. path .. ': ' .. tostring(err))
+      end
+      pending = pending - 1
+    end)
+  end
+
+  local function dispatch(ev)
+    local action = ev.action
+    if action == 'move' then
+      pointer_move(tonumber(ev.a), tonumber(ev.b))
+    elseif action == 'press' then
+      pointer_press(tonumber(ev.a), tonumber(ev.b), 1)
+    elseif action == 'release' then
+      pointer_release(tonumber(ev.a), tonumber(ev.b), 1)
+    elseif action == 'keydown' then
+      keypress(ev.a)
+    elseif action == 'keyup' then
+      keyrel(ev.a)
+    elseif action == 'screenshot' then
+      capture(ev.a)
+    else
+      print('replay: unknown action ' .. action)
+    end
+  end
+
+  -- Ignore real input while the script is running.
+  love.mousepressed = function () end
+  love.mousemoved = function () end
+  love.mousereleased = function () end
+  love.keypressed = function () end
+  love.keyreleased = function () end
+
+  love.update = function (dt)
+    elapsed = elapsed + dt
+    while index <= #events and events[index].time <= elapsed do
+      dispatch(events[index])
+      index = index + 1
+    end
+
+    if index > #events and pending == 0 then
+      doneAt = doneAt or elapsed
+      -- Let the game settle and the final screenshot finish before quitting.
+      if elapsed >= doneAt + 0.2 then love.event.quit() end
+    else
+      doneAt = nil
+    end
+
+    orig_update(dt)
+  end
+end
+
 return {
   set_scene = set_scene,
   replace_scene = replace_scene,
