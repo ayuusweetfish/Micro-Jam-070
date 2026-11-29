@@ -42,29 +42,29 @@ local replace_scene = function (newScene, transition)
   }
 end
 
-local mouseScene = nil
-function love.mousepressed(x, y, button, istouch, presses)
+local pointerScene = nil
+local pointer_press = function (x, y, button)
   if button ~= 1 then return end
   if lastScene ~= nil then return end
-  mouseScene = curScene
-  curScene.press((x - offsX) / globalScale, (y - offsY) / globalScale)
+  pointerScene = curScene
+  curScene.press(x, y)
 end
-function love.mousemoved(x, y, button, istouch)
-  curScene.hover((x - offsX) / globalScale, (y - offsY) / globalScale)
-  if mouseScene ~= curScene then return end
-  curScene.move((x - offsX) / globalScale, (y - offsY) / globalScale)
+local pointer_move = function (x, y, button)
+  curScene.hover(x, y)
+  if pointerScene ~= curScene then return end
+  curScene.move(x, y)
 end
-function love.mousereleased(x, y, button, istouch, presses)
+local pointer_release = function (x, y, button)
   if button ~= 1 then return end
-  if mouseScene ~= curScene then return end
-  curScene.release((x - offsX) / globalScale, (y - offsY) / globalScale)
-  mouseScene = nil
+  if pointerScene ~= curScene then return end
+  curScene.release(x, y)
+  pointerScene = nil
 end
 
 local isLCmdDown, isRCmdDown = false, false
 local keyLCmd, keyRCmd =
   unpack(love.system.getOS() == 'OS X' and {'lgui', 'rgui'} or {'lctrl', 'rctrl'})
-function love.keypressed(key)
+local keypress = function (key)
   if key == 'lshift' then
     if not isMobile and not isWeb then
       love.window.setFullscreen(not love.window.getFullscreen())
@@ -74,16 +74,32 @@ function love.keypressed(key)
   elseif key == keyRCmd then isRCmdDown = true
   elseif key == 'q' and (isLCmdDown or isRCmdDown) then
     love.event.quit()
-  elseif curScene.key ~= nil then
+  elseif curScene.keypress ~= nil then
     curScene.keypress(key)
   end
 end
-function love.keyreleased(key)
+local keyrel = function (key)
   if key == keyLCmd then isLCmdDown = false
   elseif key == keyRCmd then isRCmdDown = false
   elseif curScene.keyrel ~= nil then
     curScene.keyrel(key)
   end
+end
+
+function love.mousepressed(x, y, button, istouch, presses)
+  curScene.press((x - offsX) / globalScale, (y - offsY) / globalScale)
+end
+function love.mousemoved(x, y, button, istouch)
+  pointer_move((x - offsX) / globalScale, (y - offsY) / globalScale, button)
+end
+function love.mousereleased(x, y, button, istouch, presses)
+  pointer_release((x - offsX) / globalScale, (y - offsY) / globalScale)
+end
+function love.keypressed(key)
+  keypress(key)
+end
+function love.keyreleased(key)
+  keyrel(key)
 end
 
 local T = 0

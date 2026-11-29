@@ -70,7 +70,7 @@ director.set_scene(require('scene_loading')(function ()
   bgm:setVolume(1)
 
   director.replace_scene(
-    require('scene_intro')(),
+    require('scene_test')(),
     not true and _G['transition_fade'](0.1, 0.1, 0.1) or nil)
 end, true))
 

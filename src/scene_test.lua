@@ -14,7 +14,7 @@ return function (n)
   local btn = button(
     draw.enclose(love.graphics.newText(font(36), 'Start'), 120, 60),
     function ()
-      director.replace_scene(require('scene_intro')(n + 1), _G['transition_fade'](0.1, 0.1, 0.1))
+      director.replace_scene(require('scene_test')(n + 1), _G['transition_fade'](0.1, 0.1, 0.1))
       audio.sfx('newspaper')
     end
   )
@@ -35,6 +35,14 @@ return function (n)
 
   s.release = function (x, y)
     for i = 1, #buttons do if buttons[i].release(x, y) then return true end end
+  end
+
+  s.keypress = function (key)
+  print(key)
+    if key == 'n' then
+      n = n + 10
+      t1 = love.graphics.newText(font(80), 'Scene ' .. n)
+    end
   end
 
   local T = 0
