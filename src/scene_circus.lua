@@ -12,8 +12,9 @@ local PLAY = { x1 = 190, y1 = 170, x2 = 1090, y2 = 640 }
 local FLOOR_Y = 606
 local HUD_H = 84
 
--- Box2D collision categories. Walls contain balls (and, in the final version,
--- performers); props deliberately ignore walls so they can be dragged away.
+-- Box2D collision categories. Invisible proscenium walls contain every
+-- dynamic body; holding a non-performer temporarily disables its wall
+-- collision so it can still be dragged offstage and discarded.
 local CAT = {
   floor = 1,
   actor = 2,
@@ -186,14 +187,11 @@ return function ()
     o.fixture:setCategory(categoryOf(o))
     if o.kind == 'performer' then
       o.fixture:setMask()
-    elseif o.kind == 'ball' then
-      if o.held then
-        o.fixture:setMask(CAT.wall)
-      else
-        o.fixture:setMask()
-      end
-    else
+    elseif o.held then
+      -- While held, walls are disabled so the prop can be dragged offstage.
       o.fixture:setMask(CAT.wall)
+    else
+      o.fixture:setMask()
     end
   end
 
@@ -661,11 +659,11 @@ return function ()
     end
 
     if ob.kind == 'performer' then
-      -- A performer released outside the stage is discarded.
+      -- Performers are permanent stage occupants: never discard them. The
+      -- walls should make this impossible, but clamp as a safety net.
       if not pointInPlay(ob.x, ob.y) then
-        print('[circus] discarded: performer')
-        removeObject(ob)
-        return
+        clampInside(ob)
+        ob.body:setPosition(ob.x, ob.y)
       end
       ob.body:setLinearVelocity(0, 0)
       ob.body:setAngularVelocity(0)
@@ -797,9 +795,10 @@ return function ()
 
   -- A floor across the whole visible stage.
   staticBox(W / 2, FLOOR_Y + 20, W + 400, 40, CAT.floor, {})
-  -- Invisible proscenium walls. They only contain the ball; props and
-  -- performers currently pass through them.
-  local wallExclude = { CAT.floor, CAT.prop, CAT.actor }
+  -- Invisible proscenium walls. They contain every dynamic body while it is
+  -- not held; holding a non-performer disables its wall collision so that it
+  -- can deliberately be dragged offstage and discarded.
+  local wallExclude = { CAT.floor }
   local wallH = FLOOR_Y - PLAY.y1 + 40
   staticBox(PLAY.x1 - 10, (PLAY.y1 + FLOOR_Y) / 2, 20, wallH, CAT.wall, wallExclude)
   staticBox(PLAY.x2 + 10, (PLAY.y1 + FLOOR_Y) / 2, 20, wallH, CAT.wall, wallExclude)
@@ -835,6 +834,15 @@ return function ()
   local function updatePhysics(dt)
     world:update(dt)
     for i = 1, #objects do syncObject(objects[i]) end
+    -- Safety net: a performer can never end up outside the play area.
+    for i = 1, #objects do
+      local o = objects[i]
+      if o.kind == 'performer' and o.body and not pointInPlay(o.x, o.y) then
+        clampInside(o)
+        o.body:setPosition(o.x, o.y)
+        o.body:setLinearVelocity(0, 0)
+      end
+    end
     if state ~= 'playing' then return end
     updateRiders()
   end
@@ -1470,7 +1478,7 @@ return function ()
     love.graphics.setFont(font(14))
     love.graphics.setColor(0.55, 0.55, 0.57, 0.8)
     love.graphics.printf(
-      'DRAG TO ARRANGE  |  CLICK A CANISTER TO SPRAY  |  DRAG OFFSTAGE TO DISCARD',
+      'DRAG TO ARRANGE  |  CLICK A CANISTER TO SPRAY  |  PERFORMERS CANNOT BE DISCARDED',
       0, 703, W, 'center')
 
     if state == 'over' then drawOver() end
