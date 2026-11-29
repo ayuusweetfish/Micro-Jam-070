@@ -38,7 +38,6 @@ return function (n)
   end
 
   s.keypress = function (key)
-  print(key)
     if key == 'n' then
       n = n + 10
       t1 = love.graphics.newText(font(80), 'Scene ' .. n)
