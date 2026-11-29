@@ -106,10 +106,17 @@ local T = 0
 local timeStep = 1 / 240
 local extraUpdateFns = {}
 
+-- Replay-only fast-forward. The normal game still runs at the fixed 240 Hz
+-- step rate; raising REPLAY_SPEED only lets the scripted replay consume more
+-- fixed steps per rendered frame.
+local replay_speed = tonumber(os.getenv('REPLAY_SPEED') or '1') or 1
+if replay_speed < 1 then replay_speed = 1 end
+local max_steps = math.ceil(16 * replay_speed)
+
 function love.update(dt)
   T = T + dt
   local count = 0
-  while T > timeStep and count < 16 do
+  while T > timeStep and count < max_steps do
     T = T - timeStep
     count = count + 1
     if lastScene ~= nil then
@@ -175,6 +182,11 @@ if replay_script ~= nil then
     end
   end
 
+  -- REPLAY_SEED makes the scene's random choices reproducible; REPLAY_SPEED
+  -- fast-forwards both the replay clock and the fixed-step simulation.
+  local seed = tonumber(os.getenv('REPLAY_SEED') or '')
+  if seed then love.math.setRandomSeed(seed) end
+
   local orig_update = love.update
   local index = 1
   local elapsed = 0
@@ -223,6 +235,7 @@ if replay_script ~= nil then
   love.keyreleased = function () end
 
   love.update = function (dt)
+    dt = dt * replay_speed
     elapsed = elapsed + dt
     while index <= #events and events[index].time <= elapsed do
       dispatch(events[index])
