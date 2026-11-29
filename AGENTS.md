@@ -12,27 +12,43 @@ simulation runs at a fixed **240 Hz**.
 - **Stage** — side view; floor at `y=606`, play rect `x=190..1090, y=170..640`.
   `love.physics` at meter 64 and gravity `9.81*64`. Categories: floor=1, actor=2,
   ball=4, prop=8, wall=16. LOVE's `Fixture:setMask(...)` lists categories to
-  **exclude**; no args means collide all.
-- **Drag** — the held body follows the mouse directly (no MouseJoint), and its
-  position is authoritative and snapped after each step. It tilts slightly
-  around the grab point like a hanging object. Bodies it pushes are capped at
-  160 px/s and 4 rad/s. Held non-performers ignore walls so they can be dragged
-  offstage and discarded; performers are clamped inside and never discardable.
+  **exclude**; no args means collide all. Dynamic bodies never sleep, so stacked
+  props keep solving contacts when their support moves.
+- **Drag** — a MouseJoint pulls the grabbed point toward the cursor with a
+  force-limited spring, so the held body follows with real velocity and props
+  stacked on it (for example a crate on a plank) are carried by friction. The
+  body can swing around the grab; a damping torque proportional to angular
+  velocity bleeds off spin while held, with no spring back to the grab-time
+  angle. On release, the body keeps its angular velocity and gets the average
+  pointer velocity from the last ~80 ms, so flicks throw and a paused release
+  drops cleanly. Performers are free-rotating and self-right; canisters unlock
+  rotation when grabbed and stay free so their release spin persists; balls stay
+  fixed-rotation. Bodies it pushes are capped at 160 px/s and 4 rad/s. Every prop
+  keeps its wall collision and every drag target is clamped inside the play area,
+  so nothing can be dragged offstage or discarded.
 - **Performers** — only `awake` and `dizzy`; dizzy lasts 10 s and is drawn with
   wobble/stars. Scoring or a ball hit makes them dizzy. They cannot be discarded.
+  They continuously apply a self-righting torque proportional to their tilt
+  (plus damping), so they climb back upright after being thrown or tipped.
+  Grabbing one dazes them immediately; after release the drag daze clears on the
+  first landing or contact with another prop/performer. Dizzy sources overlap:
+  the 10 s spotlight/ball timer and the drag daze are tracked separately, so one
+  ending never clears the other.
 - **Scoring/eggs** — at spotlight resolution, an awake performer scores (high ×2,
   ball rider ×2, gas ×2; multipliers stack) and becomes dizzy. A dizzy performer
   or a canister inside the circle adds one egg. A knockout alone adds no egg.
 - **Spotlight** — 5 s warning, then 0.9 s lit. Normal radius 106, high radius 80
   (high ×2).
-- **Balls** — fixed rotation; no physical spin or release momentum, but the
-  stripe rolls visually with horizontal speed. A ball knocks awake performers
-  dizzy. A performer can mount from the upper 60° cone; the rider tracks the ball
-  with gravity 0 and ball contact disabled.
+- **Balls** — fixed rotation; a released ball keeps its linear throw but has no
+  physical spin, while the stripe rolls visually with horizontal speed. A ball
+  knocks awake performers dizzy. A performer can mount from the upper 60° cone;
+  the rider tracks the ball with gravity 0 and ball contact disabled.
 - **Canisters** — click to spray for 5 s (×2 while in gas); once used they are
   permanent clutter and cannot be removed.
 - **Stagehands** — appear at either side and offer one prop in a bubble for 30 s;
-  the prop gets a body only after it is fully dragged inside.
+  the prop gets a body only after it is fully dragged inside (releasing it early
+  leaves it in the bubble). The prop pool includes a double-size big crate in
+  addition to the normal crate.
 
 ## Run / build / test
 
