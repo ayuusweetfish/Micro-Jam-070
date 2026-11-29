@@ -12,26 +12,25 @@ simulation runs at a fixed **240 Hz**.
 - **Stage** — Box2D uses meter 64 and gravity `9.81*64`. Walls span
   `x=190..1090` and `y=170..606`, and all admitted objects stay on stage.
   Dynamic bodies stay awake so props respond when their support moves.
-  The opening setup includes five crates and two planks.
+  The opening setup includes four crates, one double-size crate, and two planks.
 - **Drag** — a force-limited MouseJoint pulls at the original grab point. Held
   props keep their collisions and retain their physical velocity on release.
   Angular damping reduces spin on held rectangular props. Held performers use
   a small visual lean and self-right after release.
 - **Performers** — scoring causes 8 s of fatigue. A closing speed of at least
-  360 px/s along the normal at a collision point causes 8 s of dizziness.
+  720 px/s along the normal at a collision point causes 8 s of dizziness.
   Picking up a performer also makes them dizzy until they are released and
   touch the floor or another object. Fatigue and timed dizziness recover
   independently of this.
 - **Scoring and eggs** — at spotlight resolution, a ready performer scores
-  when released. High spots, riding, and gas each multiply the score by two.
-  A tired or dizzy performer or a canister in the light adds one egg.
+  when released. High spots and riding each multiply the score by two.
+  A tired or dizzy performer in the light adds one egg.
 - **Spotlight** — 8 s of warning, 0.9 s lit, then a 0.4 s fade. The next
   warning starts as the fade ends. Normal radius is 106 and high radius is 80.
 - **Balancing** — balls roll and bounce. A performer can stand on a ball or
   another performer. The support is braked toward the surface below it and
   gets a small sway. A horizontal speed above 200 px/s topples the rider and
   causes dizziness.
-- **Canisters** — click to spray for 5 s. Performers score double while in gas.
 - **Stagehands** — offer props in bubbles for 30 s, including a double-size
   crate. A prop becomes collidable as soon as its full shape fits on stage
   without overlapping another body. Releasing a preview early returns it to

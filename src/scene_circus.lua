@@ -18,7 +18,7 @@ local PERFORMER_BALANCE_FREQ = 5
 local PERFORMER_BALANCE_DAMPING = 0.8
 local FATIGUE_TIME = 8
 local DIZZY_TIME = 8
-local DIZZY_IMPACT_SPEED = 360
+local DIZZY_IMPACT_SPEED = 720
 local BALANCE_SPEED_LIMIT = 200
 local BALANCE_BRAKING = 8
 
@@ -36,7 +36,6 @@ local KINDS = {
   plank = { shape = 'rect', w = 132, h = 16 },
   crate = { shape = 'rect', w = 62, h = 62 },
   bigcrate = { shape = 'rect', w = 124, h = 124 },
-  canister = { shape = 'rect', w = 32, h = 52 },
 }
 
 local OUTFITS = {
@@ -193,10 +192,6 @@ return function ()
       o.fixture:setFriction(1.1)
       o.fixture:setRestitution(0.05)
       o.body:setLinearDamping(0.2)
-    elseif o.kind == 'canister' then
-      o.fixture:setFriction(0.6)
-      o.fixture:setRestitution(0.05)
-      o.body:setLinearDamping(0.3)
     end
   end
 
@@ -229,7 +224,7 @@ return function ()
     local o = {
       kind = kind, x = x, y = y,
       shape = def.shape, r = def.r, w = def.w, h = def.h,
-      held = false, angle = 0, gas = 0, used = false,
+      held = false, angle = 0,
       seed = love.math.random() * math.pi * 2,
     }
     if kind == 'performer' then
@@ -296,25 +291,12 @@ return function ()
     dragging = nil
   end
 
-  local function inGas(o)
-    for i = 1, #objects do
-      local c = objects[i]
-      if c.kind == 'canister' and c.gas > 0 then
-        if distance(o.x, o.y, c.x, c.y) <= 100 + (o.r or 12) then
-          return true
-        end
-      end
-    end
-    return false
-  end
-
   ---------------------------------------------------------------------------
   -- Stagehands
 
   local PROP_WEIGHTS = {
     { 'performer', 30 },
-    { 'canister', 22 },
-    { 'ball', 18 },
+    { 'ball', 9 },
     { 'plank', 8 },
     { 'crate', 15 },
     { 'bigcrate', 20 },
@@ -342,11 +324,11 @@ return function ()
     if #stagehands >= 2 then return false end
     local free = {}
     for _, side in ipairs({ 'left', 'right' }) do
-      local used = false
+      local taken = false
       for i = 1, #stagehands do
-        if stagehands[i].side == side then used = true end
+        if stagehands[i].side == side then taken = true end
       end
-      if not used then free[#free + 1] = side end
+      if not taken then free[#free + 1] = side end
     end
     if #free == 0 then return false end
     local side = free[love.math.random(1, #free)]
@@ -448,17 +430,13 @@ return function ()
             local mult = 1
             if spot.high then mult = mult * 2 end
             if o.riding then mult = mult * 2 end
-            if inGas(o) then mult = mult * 2 end
             score = score + mult
             gained = gained + mult
             addFloat('+' .. mult, o.x, o.y - 52, C.gold, mult > 2 and 32 or 28)
             o.fatigueTime = FATIGUE_TIME
-            print(string.format('[circus] performer scores %d (high=%s support=%s gas=%s)',
-              mult, tostring(spot.high), o.riding and o.riding.kind or 'none', tostring(inGas(o))))
+            print(string.format('[circus] performer scores %d (high=%s support=%s)',
+              mult, tostring(spot.high), o.riding and o.riding.kind or 'none'))
           end
-        elseif o.kind == 'canister' then
-          -- Canisters count as clutter even while dragged.
-          debris[#debris + 1] = o
         end
       end
     end
@@ -531,40 +509,25 @@ return function ()
     addObject('performer', 430, FLOOR_Y - 24)
     addObject('ball', 640, FLOOR_Y - 28)
     addObject('performer', 760, FLOOR_Y - 24)
-    addObject('plank', 900, FLOOR_Y - 8)
-    addObject('canister', 1050, FLOOR_Y - 26)
+    addObject('plank', 860, FLOOR_Y - 8)
+    addObject('bigcrate', 1000, FLOOR_Y - 62)
     addObject('crate', 225, FLOOR_Y - 31)
     addObject('crate', 367, FLOOR_Y - 31)
     addObject('crate', 703, FLOOR_Y - 31)
-    addObject('crate', 1000, FLOOR_Y - 31)
     addObject('plank', 532, FLOOR_Y - 8)
     print('[circus] game start')
-  end
-
-  local function activateCanister(o)
-    if o.used or o.body == nil then return end
-    o.used = true
-    o.gas = 5
-    addFloat('AIR!', o.x, o.y - 52, C.mint, 26)
-    print('[circus] canister activated')
   end
 
   local function beginDrag(o, x, y)
     if o.riding then breakRide(o) end
     if o.rider then breakRide(o.rider) end
     o.held = true
-    dragging = { obj = o, startX = x, startY = y, moved = 0 }
+    dragging = { obj = o }
     attachDragJoint(x, y)
   end
 
-  local function finishDrag(x, y)
-    local o = dragging.obj
-    local click = dragging.startX ~= nil and dragging.moved < 6
-      and distance(x, y, dragging.startX, dragging.startY) < 6
+  local function finishDrag()
     endDrag()
-    if o.kind == 'canister' and click and not o.used then
-      activateCanister(o)
-    end
   end
 
   local function canMount(p, support)
@@ -579,15 +542,6 @@ return function ()
       if o.kind == 'performer' then
         o.fatigueTime = math.max(0, o.fatigueTime - dt)
         o.dizzyTime = math.max(0, o.dizzyTime - dt)
-      end
-    end
-  end
-
-  local function updateCanisters(dt)
-    for i = 1, #objects do
-      local o = objects[i]
-      if o.kind == 'canister' and o.gas > 0 then
-        o.gas = math.max(0, o.gas - dt)
       end
     end
   end
@@ -825,7 +779,6 @@ return function ()
 
   local function updatePlaying(dt)
     if titleRise < 1.2 then titleRise = titleRise + dt end
-    updateCanisters(dt)
     updatePerformers(dt)
     updatePhysics(dt)
     if state ~= 'playing' then return end
@@ -980,53 +933,6 @@ return function ()
     love.graphics.pop()
   end
 
-  local function drawCanister(o)
-    local x, y, w, h = o.x, o.y, o.w, o.h
-    love.graphics.push()
-    love.graphics.translate(x, y)
-    love.graphics.rotate(o.angle)
-    x, y = 0, 0
-    love.graphics.setColor(o.used and 0.32 or 0.66,
-      o.used and 0.32 or 0.67, o.used and 0.34 or 0.69, 1)
-    love.graphics.rectangle('fill', x - w / 2, y - h / 2, w, h, 4)
-    love.graphics.setColor(0.15, 0.15, 0.16, 1)
-    love.graphics.setLineWidth(2)
-    love.graphics.rectangle('line', x - w / 2, y - h / 2, w, h, 4)
-    love.graphics.setColor(o.used and 0.25 or 0.80, o.used and 0.25 or 0.22,
-      o.used and 0.27 or 0.20, 1)
-    love.graphics.rectangle('fill', x - w / 2 + 2, y - h / 2 + 5, w - 4, 8)
-    love.graphics.setColor(0.15, 0.15, 0.16, 1)
-    love.graphics.rectangle('fill', x + w / 2 - 2, y - h / 2 + 1, 8, 6, 2)
-    love.graphics.circle('fill', x, y - h / 2 - 2, 4)
-    love.graphics.setFont(font(14))
-    love.graphics.setColor(0.08, 0.08, 0.08, 1)
-    love.graphics.print(o.used and 'X' or 'AIR', x - (o.used and 4 or 12), y + 2)
-    if o.used then
-      love.graphics.setColor(0.10, 0.10, 0.10, 1)
-      love.graphics.rectangle('fill', x - 7, y + h / 2 - 9, 14, 7, 1)
-    end
-    love.graphics.pop()
-  end
-
-  local function drawGasFront()
-    for i = 1, #objects do
-      local o = objects[i]
-      if o.kind == 'canister' and o.gas > 0 then
-        local t = now
-        for k = 1, 7 do
-          local a = k / 7 * math.pi * 2 + t * 0.7
-          local dist = 48 + 18 * math.sin(t * 2.2 + k)
-          love.graphics.setColor(0.68, 1, 0.84, 0.13)
-          love.graphics.circle('fill',
-            o.x + math.cos(a) * dist, o.y + math.sin(a) * dist * 0.62, 18)
-        end
-        love.graphics.setColor(0.68, 1, 0.84, 0.35)
-        love.graphics.setLineWidth(1)
-        love.graphics.circle('line', o.x, o.y, 100)
-      end
-    end
-  end
-
   local function drawObjectRaw(o)
     if o.kind == 'performer' then
       drawPerformer(o)
@@ -1036,8 +942,6 @@ return function ()
       drawPlank(o)
     elseif o.kind == 'crate' or o.kind == 'bigcrate' then
       drawCrate(o)
-    elseif o.kind == 'canister' then
-      drawCanister(o)
     end
   end
 
@@ -1058,8 +962,6 @@ return function ()
     end
     table.sort(performers, function (a, b) return a.y < b.y end)
     for i = 1, #performers do drawObject(performers[i]) end
-
-    drawGasFront()
 
     if dragging then
       local o = dragging.obj
@@ -1201,8 +1103,6 @@ return function ()
         drawPlank(preview)
       elseif preview.kind == 'crate' or preview.kind == 'bigcrate' then
         drawCrate(preview)
-      elseif preview.kind == 'canister' then
-        drawCanister(preview)
       end
       love.graphics.pop()
       love.graphics.setFont(font(13))
@@ -1292,7 +1192,7 @@ return function ()
     if state == 'title' then
       printCentered('PERFORMERS IN THE LIGHT SCORE POINTS', 16,
         W / 2, H * 0.57, C.white, 0.85)
-      printCentered('TIRED OR DIZZY PERFORMERS AND CANISTERS ARE CLUTTER', 16,
+      printCentered('TIRED OR DIZZY PERFORMERS ARE CLUTTER', 16,
         W / 2, H * 0.62, C.white, 0.65)
       printCentered('EACH LIT CLUTTER ITEM ADDS ONE EGG - FIVE ENDS THE SHOW', 15,
         W / 2, H * 0.67, C.white, 0.60)
@@ -1386,10 +1286,6 @@ return function ()
     if dragging.offer then
       placeOffer(x, y)
     else
-      if dragging.startX then
-        dragging.moved = math.max(dragging.moved,
-          distance(x, y, dragging.startX, dragging.startY))
-      end
       dragging.x, dragging.y = x, y
     end
   end
@@ -1401,7 +1297,7 @@ return function ()
     end
     if state == 'playing' and dragging then
       if dragging.offer then placeOffer(x, y) end
-      finishDrag(x, y)
+      finishDrag()
     end
   end
 
@@ -1433,7 +1329,7 @@ return function ()
     love.graphics.setFont(font(14))
     love.graphics.setColor(0.55, 0.55, 0.57, 0.8)
     love.graphics.printf(
-      'DRAG TO ARRANGE  |  CLICK A CANISTER TO SPRAY  |  EVERYTHING ON STAGE STAYS',
+      'DRAG TO ARRANGE  |  EVERYTHING ON STAGE STAYS',
       0, 703, W, 'center')
 
     if state == 'over' then drawOver() end
