@@ -22,10 +22,10 @@ local DIZZY_IMPACT_SPEED = 720
 local BALANCE_SPEED_LIMIT = 200
 local BALANCE_BRAKING = 8
 
--- Hint lights orbit an ellipse around the spot; the ellipse itself drifts.
+-- Hint lights swing quickly on a narrow ellipse around the spot.
 local HINT = {
-  rx = 110, ry = 68,
-  spin = 1.0, drift = 0.25,
+  rx = 100, ry = 38,
+  spin = 2.6, drift = 0.8,
   scale = 1.35,
   join = 3.0, merge = 0.5,
   phases = { 0, 2 * math.pi / 3, 4 * math.pi / 3, 5 * math.pi / 3 },
@@ -130,16 +130,6 @@ return function ()
     love.graphics.setFont(f)
     setColor(color, alpha)
     love.graphics.print(str, x - f:getWidth(str) / 2, y - f:getHeight() / 2)
-  end
-
-  local function dashedCircle(cx, cy, r, segments, ratio)
-    segments = segments or 28
-    ratio = ratio or 0.58
-    for i = 0, segments - 1 do
-      local a0 = (i / segments) * math.pi * 2
-      local a1 = a0 + (math.pi * 2 / segments) * ratio
-      love.graphics.arc('line', 'open', cx, cy, r, a0, a1, 8)
-    end
   end
 
   local function addFloat(text, x, y, color, size)
@@ -1000,7 +990,7 @@ return function ()
   -- Spotlight
 
   local function drawHintSpots(light)
-    -- Bigger, dimmer versions of the spot; they merge into it at the end.
+    -- Pale, bigger versions of the spot; they merge into it at the end.
     local remain = spot.warn - spot.t
     local e = clamp((HINT.merge - remain) / HINT.merge, 0, 1)
     e = e * e * (3 - 2 * e)
@@ -1008,6 +998,7 @@ return function ()
     local track = spot.tilt + spot.t * HINT.drift
     local tc, ts = math.cos(track), math.sin(track)
 
+    love.graphics.setBlendMode('add')
     for i = 0, count - 1 do
       local phase = spot.spin + HINT.phases[i + 1] + spot.t * HINT.spin
       local ox = math.cos(phase) * HINT.rx
@@ -1024,16 +1015,10 @@ return function ()
       -- The fourth light fades in as it joins.
       local a = i == 3 and clamp((HINT.join - remain) / 0.3, 0, 1) or 1
 
-      love.graphics.setBlendMode('add')
-      love.graphics.setColor(light[1], light[2], light[3], 0.11 * a)
+      love.graphics.setColor(light[1], light[2], light[3], 0.05 * a)
       love.graphics.circle('fill', x, y, r)
-      love.graphics.setColor(light[1], light[2], light[3], 0.06 * a)
-      love.graphics.circle('fill', x, y, r * 0.55)
-      love.graphics.setBlendMode('alpha')
-      love.graphics.setColor(light[1], light[2], light[3], 0.30 * a)
-      love.graphics.setLineWidth(2)
-      love.graphics.circle('line', x, y, r)
     end
+    love.graphics.setBlendMode('alpha')
   end
 
   local function drawSpot()
@@ -1043,23 +1028,13 @@ return function ()
     local x, y, r = spot.x, spot.y, spot.r
 
     if spot.phase == 'warn' then
-      love.graphics.setColor(light[1], light[2], light[3], 0.06)
-      love.graphics.polygon('fill', x - 22, STAGE.y, x + 22, STAGE.y, x + r, y, x - r, y)
-
       drawHintSpots(light)
-
-      love.graphics.setColor(light[1], light[2], light[3], 0.9)
-      love.graphics.setLineWidth(2)
-      dashedCircle(x, y, r, 30, 0.55)
 
       love.graphics.setColor(light[1], light[2], light[3], 0.95)
       love.graphics.setLineWidth(2)
       love.graphics.line(x - 13, y, x + 13, y)
       love.graphics.line(x, y - 13, x, y + 13)
       love.graphics.circle('line', x, y, 7)
-
-      local remain = math.max(0, spot.warn - spot.t)
-      printCentered(string.format('%.1f', remain), 34, x, y - r - 34, light)
     else
       local a
       if spot.phase == 'on' then
