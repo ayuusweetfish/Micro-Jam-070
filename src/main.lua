@@ -1,5 +1,7 @@
 local director = require 'base/director'
 
+love.math.setRandomSeed(0)
+
 ------------ Font ------------
 
 local fontSizeFactory = function (path, preload)
