@@ -105,13 +105,16 @@ end
 local T = 0
 local timeStep = 1 / 240
 local extraUpdateFns = {}
+local max_steps = 16
 
--- Replay-only fast-forward. The normal game still runs at the fixed 240 Hz
--- step rate; raising REPLAY_SPEED only lets the scripted replay consume more
--- fixed steps per rendered frame.
-local replay_speed = tonumber(os.getenv('REPLAY_SPEED') or '1') or 1
-if replay_speed < 1 then replay_speed = 1 end
-local max_steps = math.ceil(16 * replay_speed)
+local function step_once(hook_dt)
+  if lastScene ~= nil then
+    lastScene:update()
+    transitionTimer = transitionTimer + 1
+  end
+  curScene:update()
+  for i = 1, #extraUpdateFns do extraUpdateFns[i](hook_dt) end
+end
 
 function love.update(dt)
   T = T + dt
@@ -119,13 +122,7 @@ function love.update(dt)
   while T > timeStep and count < max_steps do
     T = T - timeStep
     count = count + 1
-    if lastScene ~= nil then
-      lastScene:update()
-      transitionTimer = transitionTimer + 1
-    end
-    curScene:update()
-
-    for i = 1, #extraUpdateFns do extraUpdateFns[i](dt) end
+    step_once(dt)
   end
 end
 
@@ -162,6 +159,9 @@ function love.draw()
 end
 
 -- Scripted replay, activated by REPLAY_SCRIPT. Screenshots go to REPLAY_DIR.
+-- The replay drives the fixed simulation directly, so script timing does not
+-- depend on the render frame rate. Screenshot events stop the run for one
+-- draw/present so the capture matches that exact simulation state.
 -- Lines: <seconds> <action> [args]
 --   move <x> <y> | press <x> <y> | release <x> <y>
 --   keydown <key> | keyup <key>
@@ -182,16 +182,23 @@ if replay_script ~= nil then
     end
   end
 
-  -- REPLAY_SEED makes the scene's random choices reproducible; REPLAY_SPEED
-  -- fast-forwards both the replay clock and the fixed-step simulation.
+  -- REPLAY_SEED makes the scene's random choices reproducible.
   local seed = tonumber(os.getenv('REPLAY_SEED') or '')
   if seed then love.math.setRandomSeed(seed) end
 
-  local orig_update = love.update
   local index = 1
-  local elapsed = 0
-  local doneAt = nil
   local pending = 0
+  local sim_time = 0
+  local EPS = 1e-6
+
+  -- Transitions normally finish in love.draw. Replay may take many simulation
+  -- steps between draws, so finish them before dispatching the next event.
+  local function finish_transition()
+    if lastScene ~= nil and transitionTimer >= currentTransition.dur then
+      if lastScene.destroy then lastScene.destroy() end
+      lastScene = nil
+    end
+  end
 
   local function capture(name)
     pending = pending + 1
@@ -234,23 +241,20 @@ if replay_script ~= nil then
   love.keypressed = function () end
   love.keyreleased = function () end
 
-  love.update = function (dt)
-    dt = dt * replay_speed
-    elapsed = elapsed + dt
-    while index <= #events and events[index].time <= elapsed do
-      dispatch(events[index])
+  love.update = function ()
+    while index <= #events do
+      local ev = events[index]
+      while sim_time < ev.time - EPS do
+        step_once(timeStep)
+        sim_time = sim_time + timeStep
+      end
+      finish_transition()
+      dispatch(ev)
       index = index + 1
+      -- Let this frame draw and capture before advancing further.
+      if ev.action == 'screenshot' then return end
     end
-
-    if index > #events and pending == 0 then
-      doneAt = doneAt or elapsed
-      -- Let the game settle and the final screenshot finish before quitting.
-      if elapsed >= doneAt + 0.2 then love.event.quit() end
-    else
-      doneAt = nil
-    end
-
-    orig_update(dt)
+    if pending == 0 then love.event.quit() end
   end
 end
 

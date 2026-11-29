@@ -85,7 +85,7 @@ Built-in: `_G.transition_fade(r, g, b, dur)`, `dur` in ticks (default 120 = 0.5 
 
 The loop runs up to 16 steps of `1/240` per frame. Each step calls
 `lastScene:update()` (if any), `curScene:update()`, then every `add_update` hook.
-`REPLAY_SPEED` raises the per-frame step cap for fast scripted replays.
+Scripted replays step the same simulation directly and run as fast as possible.
 
 Drawing is scaled/translated into the 1280×720 space; `love.graphics.clear` is
 wrapped to clip to the game area. Don't alter the transform or scissor outside a
@@ -193,18 +193,19 @@ The director runs scripts via `REPLAY_SCRIPT`, writing screenshots to
 
 ```
 REPLAY_SCRIPT=<path>/replay.txt REPLAY_DIR=<path>/out love .
-REPLAY_SPEED=4 REPLAY_SEED=25 REPLAY_SCRIPT=... REPLAY_DIR=... love .
+REPLAY_SEED=25 REPLAY_SCRIPT=... REPLAY_DIR=... love .
 ```
 
 - Lines are `<seconds> <action> [args]`. Actions: `move X Y`, `press X Y`,
   `release X Y`, `keydown KEY`, `keyup KEY`, `screenshot NAME.png`.
-- `REPLAY_SPEED` fast-forwards the replay clock and fixed steps (normal play
-  remains 240 Hz). `REPLAY_SEED` makes random choices reproducible and overrides
-  the boot seed. Large speeds reduce screenshot timing precision.
+- The replay advances the fixed simulation directly instead of waiting for
+  rendered frames, so it runs as fast as possible. A `screenshot` event stops
+  the run for one draw/present so the capture matches that simulation state.
+  `REPLAY_SEED` makes random choices reproducible and overrides the boot seed.
 - Coordinates are logical 1280×720; keys use LOVE names. Keep lines chronological.
 - Screenshots use window resolution; a display is required (`xvfb-run` if
   headless). Real input is disabled while replaying.
-- The process quits ~0.2 s after the last event and pending screenshots.
+- The process quits after the last event and pending screenshots complete.
 - Assets load first, so leave a generous first timestamp (`*finish` marks
   completion). The template's Start button is around `(640, 468)`.
 
