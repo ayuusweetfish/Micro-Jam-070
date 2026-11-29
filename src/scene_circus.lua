@@ -486,13 +486,13 @@ return function ()
               score = score + mult
               gained = gained + mult
               addFloat('+' .. mult, o.x, o.y - 52, C.gold, mult > 2 and 32 or 28)
-              o.state = 'sleep'
+              o.state = 'dizzy'
               o.timer = 0
               print(string.format('[circus] performer scores %d (high=%s ball=%s gas=%s)',
                 mult, tostring(spot.high), tostring(o.riding ~= nil), tostring(inGas(o))))
             end
-          elseif o.state == 'sleep' then
-            -- Sleeping performers count as clutter even while dragged.
+          elseif o.state == 'dizzy' then
+            -- A dizzy performer in the light is clutter, even while dragged.
             debris[#debris + 1] = o
           end
         elseif o.kind == 'canister' then
@@ -738,7 +738,7 @@ return function ()
   local function updatePerformers(dt)
     for i = 1, #objects do
       local o = objects[i]
-      if o.kind == 'performer' and (o.state == 'sleep' or o.state == 'dizzy') then
+      if o.kind == 'performer' and o.state == 'dizzy' then
         o.timer = o.timer + dt
         if o.timer >= 15 then
           o.state = 'awake'
@@ -1067,17 +1067,6 @@ return function ()
   local function drawPerformer(o)
     local x, y = o.x, o.y
     local outfit = o.outfit
-
-    if o.state == 'sleep' then
-      love.graphics.setColor(outfit[1], outfit[2], outfit[3], 0.55)
-      love.graphics.rectangle('fill', x - 26, y + 8, 48, 18, 9)
-      love.graphics.setColor(0.93, 0.93, 0.93, 1)
-      love.graphics.circle('fill', x - 34, y + 16, 9)
-      love.graphics.setColor(0.85, 0.85, 0.90, 0.9)
-      love.graphics.setFont(font(18))
-      love.graphics.print('z z', x + 8, y - 18)
-      return
-    end
 
     local wob = 0
     if o.state == 'dizzy' then
