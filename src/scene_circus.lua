@@ -249,13 +249,18 @@ return function ()
     o.body:setAwake(true)
   end
 
-  local function syncObject(o)
+  local function syncObject(o, dt)
     if o.body == nil then return end
     o.x, o.y = o.body:getPosition()
     o.angle = o.body:getAngle()
     if o.kind == 'ball' then
-      -- Balls never rotate, physically or visually.
-      o.roll = 0
+      -- Keep the physical body rotation locked so a released ball cannot
+      -- build angular momentum. The visible stripe still rolls to match the
+      -- ball's horizontal travel, which reads as a rolling ball on screen.
+      local vx = o.body:getLinearVelocity()
+      if dt and dt > 0 then
+        o.roll = (o.roll + vx * dt / o.r) % (math.pi * 2)
+      end
       o.body:setAngularVelocity(0)
       o.body:setAngle(0)
     end
@@ -838,7 +843,7 @@ return function ()
 
   local function updatePhysics(dt)
     world:update(dt)
-    for i = 1, #objects do syncObject(objects[i]) end
+    for i = 1, #objects do syncObject(objects[i], dt) end
     -- Safety net: a performer can never end up outside the play area.
     for i = 1, #objects do
       local o = objects[i]
