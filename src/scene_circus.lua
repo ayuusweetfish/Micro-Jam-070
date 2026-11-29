@@ -739,7 +739,7 @@ return function ()
       local o = objects[i]
       if o.kind == 'performer' and o.state == 'dizzy' then
         o.timer = o.timer + dt
-        if o.timer >= 15 then
+        if o.timer >= 10 then
           o.state = 'awake'
           o.timer = 0
         end
