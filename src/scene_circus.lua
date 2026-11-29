@@ -267,13 +267,10 @@ return function ()
   end
 
   local function breakRide(p)
-    if p.rideJoint then
-      p.rideJoint:destroy()
-      p.rideJoint = nil
-    end
     local ball = p.riding
     p.riding = nil
     if ball and ball.rider == p then ball.rider = nil end
+    if p.body then p.body:setGravityScale(1) end
   end
 
   local function newObject(kind, x, y, withBody)
@@ -522,13 +519,6 @@ return function ()
     dragging = nil
     for i = 1, #objects do
       local o = objects[i]
-      if o.rideJoint then
-        o.rideJoint:destroy()
-        o.rideJoint = nil
-      end
-    end
-    for i = 1, #objects do
-      local o = objects[i]
       if o.body then
         o.body:destroy()
         o.body = nil
@@ -714,14 +704,15 @@ return function ()
     local dx, dy = p.x - ball.x, p.y - ball.y
     if dy >= 0 then return false end
     local feet = p.y + 24
-    if feet > ball.y - ball.r + 4 then return false end
+    if feet > ball.y - ball.r + 12 then return false end
     local dist = math.sqrt(dx * dx + dy * dy)
     local angle = math.deg(math.atan2(math.abs(dx), -dy))
     return angle < 60 and dist <= ball.r + 24 + 28
   end
 
   local function knockPerformer(p, ball)
-    if p.state ~= 'awake' or p.riding then return end
+    if p.state ~= 'awake' then return end
+    if p.riding then breakRide(p) end
     p.state = 'dizzy'
     p.timer = 0
     addFloat('DIZZY!', p.x, p.y - 66, C.egg, 24)
@@ -767,7 +758,9 @@ return function ()
     if state ~= 'playing' then return end
     local ball, actor = pairOf(fa, fb)
     if ball == nil or actor == nil then return end
-    if actor.state ~= 'awake' or actor.riding then return end
+    -- The ball a performer is riding must never knock its own rider.
+    if actor.riding == ball then return end
+    if actor.state ~= 'awake' then return end
     if canMount(actor, ball) then return end
     local vx, vy = ball.body:getLinearVelocity()
     if vx * vx + vy * vy < 25 * 25 then return end
@@ -778,11 +771,19 @@ return function ()
     if state ~= 'playing' then return end
     local ball, actor = pairOf(fa, fb)
     if ball == nil or actor == nil then return end
+    -- The rider is held in place every step, so its contact with the ball
+    -- must stay disabled for as long as the ride lasts.
+    if actor.riding == ball then
+      contact:setEnabled(false)
+      return
+    end
     -- A grabbed body still keeps its collision volume. Only a pair that is
-    -- about to be welded (performer standing on the ball) has its contact
-    -- suppressed, so the two bodies can settle into the joint.
+    -- about to be mounted has its contact suppressed, so the performer can
+    -- settle on top without the ball bouncing away. This also applies while
+    -- the performer is being positioned, otherwise holding it against the
+    -- ball would shove the ball out from under the drop point.
     if actor.state ~= 'awake' or actor.riding then return end
-    if not ball.held and not actor.held and canMount(actor, ball) then
+    if canMount(actor, ball) then
       contact:setEnabled(false)
     end
   end
@@ -816,6 +817,30 @@ return function ()
     CAT.wall, wallExclude)
 
   local function updateRiders()
+    -- Keep an existing rider seated on top of the ball by tracking the ball
+    -- directly. A weld joint between two fixed-rotation bodies is unstable
+    -- (the joint's angular constraint has no inertia to work with), which made
+    -- the ball shoot away as soon as a performer mounted it.
+    for i = 1, #objects do
+      local p = objects[i]
+      if p.kind == 'performer' and p.riding then
+        local b = p.riding
+        if b.body == nil or p.body == nil or b.held or p.held then
+          breakRide(p)
+        else
+          local bx, by = b.body:getPosition()
+          local vx, vy = b.body:getLinearVelocity()
+          p.body:setGravityScale(0)
+          p.body:setPosition(bx, by - b.r - 24)
+          p.body:setLinearVelocity(vx, vy)
+          p.body:setAngularVelocity(0)
+          p.body:setAngle(0)
+          p.body:setAwake(true)
+          p.x, p.y = p.body:getPosition()
+        end
+      end
+    end
+
     for i = 1, #objects do
       local b = objects[i]
       if b.kind == 'ball' and b.body and not b.held and b.rider == nil then
@@ -824,15 +849,16 @@ return function ()
           if p.kind == 'performer' and p.state == 'awake' and p.body
             and not p.held and p.riding == nil and canMount(p, b) then
             local bx, by = b.body:getPosition()
-            p.body:setPosition(bx, by - b.r - 24)
             local vx, vy = b.body:getLinearVelocity()
-            p.body:setLinearVelocity(vx, vy)
-            p.body:setAngularVelocity(0)
-            p.body:setAwake(true)
-            p.x, p.y = p.body:getPosition()
             p.riding = b
             b.rider = p
-            p.rideJoint = love.physics.newWeldJoint(b.body, p.body, bx, by, false)
+            p.body:setGravityScale(0)
+            p.body:setPosition(bx, by - b.r - 24)
+            p.body:setLinearVelocity(vx, vy)
+            p.body:setAngularVelocity(0)
+            p.body:setAngle(0)
+            p.body:setAwake(true)
+            p.x, p.y = p.body:getPosition()
             addFloat('BALL x2', bx, by - b.r - 60, C.mint, 22)
             break
           end
