@@ -731,8 +731,7 @@ return function ()
     p.state = 'dizzy'
     p.timer = 0
     addFloat('DIZZY!', p.x, p.y - 66, C.egg, 24)
-    addEgg(p.x, p.y - 38)
-    print(string.format('[circus] ball knocks performer, eggs=%d', eggs))
+    print('[circus] ball knocks performer')
   end
 
   local function updatePerformers(dt)
