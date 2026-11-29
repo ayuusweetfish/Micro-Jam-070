@@ -28,9 +28,14 @@ local HINT = {
   spin = 2.6, drift = 0.8,
   scale = 1.35,
   join = 3.0, merge = 0.5,
-  -- Per-light random spread; speed varies least.
-  spread = { spin = 0.06, drift = 0.35, track = 0.15, skew = 0.35, scale = 0.1 },
-  phases = { 0, 2 * math.pi / 3, 4 * math.pi / 3, 5 * math.pi / 3 },
+  -- The main trio keeps a small spread; the fourth is a random extra.
+  spread = { angle = 0.04, tilt = 0.04, spin = 0.015, drift = 0.06,
+    track = 0.04, skew = 0.06, scale = 0.02 },
+  fourth = {
+    speed = 1.3,
+    spread = { angle = 0.2, tilt = 0.2, spin = 0.15, drift = 0.5,
+      track = 0.25, skew = 0.45, scale = 0.2 },
+  },
 }
 
 local C = {
@@ -385,19 +390,19 @@ return function ()
   ---------------------------------------------------------------------------
   -- Spotlight
 
-  local function newHintLight(angle)
+  local function newHintLight(angle, tilt, spread, speed)
     local function vary(amount)
       return 1 + (love.math.random() * 2 - 1) * amount
     end
     return {
-      angle = angle,
-      spin = HINT.spin * vary(HINT.spread.spin),
-      drift = HINT.drift * vary(HINT.spread.drift),
-      tilt = love.math.random() * math.pi * 2,
-      rx = HINT.rx * vary(HINT.spread.track),
-      ry = HINT.ry * vary(HINT.spread.track),
-      skew = (love.math.random() * 2 - 1) * HINT.spread.skew,
-      scale = HINT.scale * vary(HINT.spread.scale),
+      angle = angle + (love.math.random() * 2 - 1) * spread.angle,
+      tilt = tilt + (love.math.random() * 2 - 1) * spread.tilt,
+      spin = HINT.spin * (speed or 1) * vary(spread.spin),
+      drift = HINT.drift * vary(spread.drift),
+      rx = HINT.rx * vary(spread.track),
+      ry = HINT.ry * vary(spread.track),
+      skew = (love.math.random() * 2 - 1) * spread.skew,
+      scale = HINT.scale * vary(spread.scale),
     }
   end
 
@@ -408,7 +413,15 @@ return function ()
     local yMax = high and 420 or PLAY.y2 - 80
     local y = love.math.random(PLAY.y1 + r + 30, yMax)
     local lights = {}
-    for i = 1, #HINT.phases do lights[i] = newHintLight(HINT.phases[i]) end
+    local base = love.math.random() * math.pi * 2
+    for i = 0, 2 do
+      local a = base + i * math.pi * 2 / 3
+      lights[i + 1] = newHintLight(a, a, HINT.spread)
+    end
+    lights[4] = newHintLight(
+      love.math.random() * math.pi * 2,
+      love.math.random() * math.pi * 2,
+      HINT.fourth.spread, HINT.fourth.speed)
     spot = {
       phase = 'warn', t = 0,
       warn = 8.0, onDuration = 0.9, fadeDuration = 0.4,
@@ -1014,8 +1027,8 @@ return function ()
     e = e * e * (3 - 2 * e)
     local count = remain > HINT.join and 3 or 4
 
-    -- Keep the visible group centred while each light keeps its own track.
-    local sumX, sumY, weight = 0, 0, 0
+    -- Centre only the main trio; the fourth light moves independently.
+    local sumX, sumY = 0, 0
     for i, h in ipairs(spot.lights) do
       local phase = h.angle + spot.t * h.spin
       local track = h.tilt + spot.t * h.drift
@@ -1027,14 +1040,13 @@ return function ()
       h.y = spot.y + sx * ts + oy * tc
       -- The fourth light fades in as it joins.
       h.a = i == 4 and clamp((HINT.join - remain) / 0.3, 0, 1) or 1
-      if i <= count then
-        sumX = sumX + h.x * h.a
-        sumY = sumY + h.y * h.a
-        weight = weight + h.a
+      if i <= 3 then
+        sumX = sumX + h.x
+        sumY = sumY + h.y
       end
     end
-    local shiftX = sumX / weight - spot.x
-    local shiftY = sumY / weight - spot.y
+    local shiftX = sumX / 3 - spot.x
+    local shiftY = sumY / 3 - spot.y
 
     love.graphics.setBlendMode('add')
     for i = 1, count do
@@ -1045,9 +1057,6 @@ return function ()
       x = x + (spot.x - x) * e
       y = y + (spot.y - y) * e
       r = r + (spot.r - r) * e
-      -- Keep the pools on stage; the track flattens against an edge.
-      x = clamp(x, STAGE.x + r, STAGE.x + STAGE.w - r)
-      y = clamp(y, STAGE.y + r, STAGE.y + STAGE.h - r)
 
       love.graphics.setColor(light[1], light[2], light[3], 0.05 * h.a)
       love.graphics.circle('fill', x, y, r)
