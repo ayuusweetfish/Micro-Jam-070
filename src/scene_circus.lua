@@ -22,6 +22,15 @@ local DIZZY_IMPACT_SPEED = 720
 local BALANCE_SPEED_LIMIT = 200
 local BALANCE_BRAKING = 8
 
+-- Hint lights orbit an ellipse around the spot; the ellipse itself drifts.
+local HINT = {
+  rx = 110, ry = 68,
+  spin = 1.0, drift = 0.25,
+  scale = 1.35,
+  join = 3.0, merge = 0.5,
+  phases = { 0, 2 * math.pi / 3, 4 * math.pi / 3, 5 * math.pi / 3 },
+}
+
 local C = {
   gold = { 1.00, 0.79, 0.30 },
   egg = { 0.68, 0.80, 0.38 },
@@ -394,6 +403,8 @@ return function ()
       phase = 'warn', t = 0,
       warn = 8.0, onDuration = 0.9, fadeDuration = 0.4,
       x = x, y = y, r = r, high = high,
+      spin = love.math.random() * math.pi * 2,
+      tilt = love.math.random() * math.pi * 2,
     }
     print(string.format('[circus] spot %s at %d,%d r=%d',
       high and 'HIGH' or 'normal', x, y, r))
@@ -988,23 +999,58 @@ return function ()
   ---------------------------------------------------------------------------
   -- Spotlight
 
+  local function drawHintSpots(light)
+    -- Bigger, dimmer versions of the spot; they merge into it at the end.
+    local remain = spot.warn - spot.t
+    local e = clamp((HINT.merge - remain) / HINT.merge, 0, 1)
+    e = e * e * (3 - 2 * e)
+    local count = remain > HINT.join and 3 or 4
+    local track = spot.tilt + spot.t * HINT.drift
+    local tc, ts = math.cos(track), math.sin(track)
+
+    for i = 0, count - 1 do
+      local phase = spot.spin + HINT.phases[i + 1] + spot.t * HINT.spin
+      local ox = math.cos(phase) * HINT.rx
+      local oy = math.sin(phase) * HINT.ry
+      local px = spot.x + ox * tc - oy * ts
+      local py = spot.y + ox * ts + oy * tc
+      local r = spot.r * HINT.scale
+      local x = px + (spot.x - px) * e
+      local y = py + (spot.y - py) * e
+      r = r + (spot.r - r) * e
+      -- Keep the pools on stage; the track flattens against an edge.
+      x = clamp(x, STAGE.x + r, STAGE.x + STAGE.w - r)
+      y = clamp(y, STAGE.y + r, STAGE.y + STAGE.h - r)
+      -- The fourth light fades in as it joins.
+      local a = i == 3 and clamp((HINT.join - remain) / 0.3, 0, 1) or 1
+
+      love.graphics.setBlendMode('add')
+      love.graphics.setColor(light[1], light[2], light[3], 0.11 * a)
+      love.graphics.circle('fill', x, y, r)
+      love.graphics.setColor(light[1], light[2], light[3], 0.06 * a)
+      love.graphics.circle('fill', x, y, r * 0.55)
+      love.graphics.setBlendMode('alpha')
+      love.graphics.setColor(light[1], light[2], light[3], 0.30 * a)
+      love.graphics.setLineWidth(2)
+      love.graphics.circle('line', x, y, r)
+    end
+  end
+
   local function drawSpot()
     if spot == nil then return end
-    local high = spot.high
-    local light = high and { 1.0, 0.78, 0.25 } or { 1.0, 0.94, 0.62 }
+    -- No visual difference between normal and high spots for now.
+    local light = { 1.0, 0.93, 0.60 }
     local x, y, r = spot.x, spot.y, spot.r
 
     if spot.phase == 'warn' then
       love.graphics.setColor(light[1], light[2], light[3], 0.06)
       love.graphics.polygon('fill', x - 22, STAGE.y, x + 22, STAGE.y, x + r, y, x - r, y)
 
+      drawHintSpots(light)
+
       love.graphics.setColor(light[1], light[2], light[3], 0.9)
       love.graphics.setLineWidth(2)
       dashedCircle(x, y, r, 30, 0.55)
-      if high then
-        love.graphics.setColor(light[1], light[2], light[3], 0.5)
-        dashedCircle(x, y, r + 13, 16, 0.5)
-      end
 
       love.graphics.setColor(light[1], light[2], light[3], 0.95)
       love.graphics.setLineWidth(2)
@@ -1014,10 +1060,6 @@ return function ()
 
       local remain = math.max(0, spot.warn - spot.t)
       printCentered(string.format('%.1f', remain), 34, x, y - r - 34, light)
-      printCentered('SPOTLIGHT', 16, x, y - r - 62, light, 0.75)
-      if high then
-        printCentered('HIGH x2', 22, x, y + r + 28, light)
-      end
     else
       local a
       if spot.phase == 'on' then
@@ -1036,11 +1078,6 @@ return function ()
       love.graphics.setColor(light[1], light[2], light[3], 0.95 * a)
       love.graphics.setLineWidth(3)
       love.graphics.circle('line', x, y, r)
-      if high then
-        love.graphics.setColor(light[1], light[2], light[3], 0.6 * a)
-        love.graphics.setLineWidth(2)
-        love.graphics.circle('line', x, y, r + 14)
-      end
     end
   end
 
