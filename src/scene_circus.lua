@@ -13,6 +13,9 @@ local PLAY = { x1 = 190, y1 = 170, x2 = 1090, y2 = 640 }
 local HUD_H = 84
 local GRAVITY = 9.81 * 64
 local DRAG_TARGET_RANGE = 16
+local DRAG_ANGULAR_DAMPING = 2
+local PERFORMER_BALANCE_FREQ = 5
+local PERFORMER_BALANCE_DAMPING = 0.8
 local FATIGUE_TIME = 8
 local DIZZY_TIME = 8
 -- A prop dropped about two performer diameters reaches this speed under stage gravity.
@@ -33,6 +36,7 @@ local KINDS = {
   ball = { shape = 'circle', r = 28 },
   plank = { shape = 'rect', w = 132, h = 16 },
   crate = { shape = 'rect', w = 62, h = 62 },
+  bigcrate = { shape = 'rect', w = 124, h = 124 },
   canister = { shape = 'rect', w = 32, h = 52 },
 }
 
@@ -150,6 +154,8 @@ return function ()
     o.body:setActive(active)
     -- Fast drags need continuous collision checks against other dynamic bodies.
     o.body:setBullet(true)
+    -- Keep stacks active when the player moves a supporting prop.
+    o.body:setSleepingAllowed(false)
     local shape
     if o.shape == 'circle' then
       shape = love.physics.newCircleShape(o.r)
@@ -160,14 +166,13 @@ return function ()
     local density = 0.7
     if o.kind == 'ball' then density = 0.9
     elseif o.kind == 'plank' then density = 0.4
-    elseif o.kind == 'crate' then density = 0.8
+    elseif o.kind == 'crate' or o.kind == 'bigcrate' then density = 0.8
     end
 
     o.fixture = love.physics.newFixture(o.body, shape, density)
     o.fixture:setUserData(o)
 
     if o.kind == 'performer' then
-      o.body:setFixedRotation(true)
       o.fixture:setFriction(0.6)
       o.fixture:setRestitution(0.05)
       o.body:setLinearDamping(0.4)
@@ -180,7 +185,7 @@ return function ()
       o.fixture:setFriction(1.1)
       o.fixture:setRestitution(0.05)
       o.body:setLinearDamping(0.2)
-    elseif o.kind == 'crate' then
+    elseif o.kind == 'crate' or o.kind == 'bigcrate' then
       o.fixture:setFriction(1.1)
       o.fixture:setRestitution(0.05)
       o.body:setLinearDamping(0.2)
@@ -229,7 +234,13 @@ return function ()
   end
 
   local function attachDragJoint(x, y)
-    local body = dragging.obj.body
+    local o = dragging.obj
+    local body = o.body
+    if o.kind == 'performer' then body:setFixedRotation(true) end
+    if o.shape == 'rect' then
+      dragging.angularDamping = body:getAngularDamping()
+      body:setAngularDamping(dragging.angularDamping + DRAG_ANGULAR_DAMPING)
+    end
     local joint = love.physics.newMouseJoint(body, x, y)
     joint:setFrequency(32)
     joint:setDampingRatio(1)
@@ -261,6 +272,8 @@ return function ()
       o.body:destroy()
     else
       dragging.joint:destroy()
+      if o.kind == 'performer' then o.body:setFixedRotation(false) end
+      if dragging.angularDamping then o.body:setAngularDamping(dragging.angularDamping) end
     end
     dragging = nil
   end
@@ -284,8 +297,9 @@ return function ()
     { 'performer', 30 },
     { 'canister', 22 },
     { 'ball', 18 },
-    { 'plank', 15 },
+    { 'plank', 8 },
     { 'crate', 15 },
+    { 'bigcrate', 20 },
   }
 
   local function randomPropKind()
@@ -702,6 +716,17 @@ return function ()
     end
   end
 
+  local function rightPerformer(p)
+    if p.held then return end
+    local body = p.body
+    local angle = body:getAngle()
+    local tilt = math.atan2(math.sin(angle), math.cos(angle))
+    local angularVelocity = body:getAngularVelocity()
+    local frequency = PERFORMER_BALANCE_FREQ
+    body:applyTorque(-body:getInertia() * frequency
+      * (frequency * tilt + 2 * PERFORMER_BALANCE_DAMPING * angularVelocity))
+  end
+
   local function updatePerformerLean(p, dt)
     local lean = 0
     if p.held then
@@ -724,10 +749,13 @@ return function ()
     end
     for i = 1, #objects do
       local p = objects[i]
-      if p.riding then
-        updateBalance(p, dt)
-      elseif p.kind == 'performer' then
-        updatePerformerLean(p, dt)
+      if p.kind == 'performer' then
+        rightPerformer(p)
+        if p.riding then
+          updateBalance(p, dt)
+        else
+          updatePerformerLean(p, dt)
+        end
       end
     end
     world:update(dt, 12, 8)
@@ -824,8 +852,8 @@ return function ()
   local function drawPerformer(o)
     local x, y = o.x, o.y
     local outfit = o.outfit
-    local leaning = math.abs(o.lean) > 0.001
-    if leaning then
+    local rotating = math.abs(o.lean) > 0.001 or math.abs(o.angle) > 0.001
+    if rotating then
       local pivotX, pivotY = x, y + o.r
       if dragging and dragging.obj == o and dragging.joint then
         local _, _, grabX, grabY = dragging.joint:getAnchors()
@@ -834,7 +862,9 @@ return function ()
       love.graphics.push()
       love.graphics.translate(pivotX, pivotY)
       love.graphics.rotate(o.lean)
-      love.graphics.translate(-pivotX, -pivotY)
+      love.graphics.translate(x - pivotX, y - pivotY)
+      love.graphics.rotate(o.angle)
+      love.graphics.translate(-x, -y)
     end
 
     local wob = 0
@@ -880,7 +910,7 @@ return function ()
     elseif o.fatigueTime > 0 then
       printCentered('TIRED', 14, x, y - 55, C.white)
     end
-    if leaning then love.graphics.pop() end
+    if rotating then love.graphics.pop() end
   end
 
   local function drawBall(o)
@@ -985,7 +1015,7 @@ return function ()
       drawBall(o)
     elseif o.kind == 'plank' then
       drawPlank(o)
-    elseif o.kind == 'crate' then
+    elseif o.kind == 'crate' or o.kind == 'bigcrate' then
       drawCrate(o)
     elseif o.kind == 'canister' then
       drawCanister(o)
@@ -1150,7 +1180,7 @@ return function ()
         drawBall(preview)
       elseif preview.kind == 'plank' then
         drawPlank(preview)
-      elseif preview.kind == 'crate' then
+      elseif preview.kind == 'crate' or preview.kind == 'bigcrate' then
         drawCrate(preview)
       elseif preview.kind == 'canister' then
         drawCanister(preview)

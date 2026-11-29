@@ -1,0 +1,215 @@
+# AGENTS.md
+
+LOVE2D 11.5 game template. Immediate-mode rendering; scenes own their drawing and
+input. Logical resolution **1280×720** (`W`, `H`), letterboxed into the window;
+simulation runs at a fixed **240 Hz**.
+
+## Circus prototype
+
+`src/scene_circus.lua` is the active game. Flow: title → playing → game over
+(five rotten eggs). UI text is English because the default font lacks CJK.
+
+- **Stage** — Box2D uses meter 64 and gravity `9.81*64`. Walls span
+  `x=190..1090` and `y=170..606`, and all admitted objects stay on stage.
+  Dynamic bodies stay awake so props respond when their support moves.
+  The opening setup includes five crates and two planks.
+- **Drag** — a force-limited MouseJoint pulls at the original grab point. Held
+  props keep their collisions and retain their physical velocity on release.
+  Angular damping reduces spin on held rectangular props. Held performers use
+  a small visual lean and self-right after release.
+- **Performers** — scoring causes 8 s of fatigue. A closing speed of at least
+  300 px/s along the normal at a collision point causes 8 s of dizziness.
+  Fatigue and dizziness run on separate timers.
+- **Scoring and eggs** — at spotlight resolution, a ready performer scores
+  when released. High spots, riding, and gas each multiply the score by two.
+  A tired or dizzy performer or a canister in the light adds one egg.
+- **Spotlight** — 8 s of warning, 0.9 s lit, then a 0.4 s fade. The next
+  warning starts as the fade ends. Normal radius is 106 and high radius is 80.
+- **Balancing** — balls roll and bounce. A performer can stand on a ball or
+  another performer. The support is braked toward the surface below it and
+  gets a small sway. A horizontal speed above 200 px/s topples the rider and
+  causes dizziness.
+- **Canisters** — click to spray for 5 s. Performers score double while in gas.
+- **Stagehands** — offer props in bubbles for 30 s, including a double-size
+  crate. A prop becomes collidable as soon as its full shape fits on stage
+  without overlapping another body. Releasing a preview early returns it to
+  the stagehand.
+
+## Run / build / test
+
+- Run `love .`; on Windows use `./run.bat` (expects LOVE under `misc/love/` — see
+  `misc/love/download.sh`).
+- Package: `JS_RUN="node" LOVE_FILE=<persistent-path>/game.love bash misc/build.sh`.
+  Use `bash` (the script has no shebang/exec bit); `JS_RUN` defaults to `deno run`,
+  so set `node` if deno is unavailable. Add `nomin` to skip minification. Test
+  the result with `love <persistent-path>/game.love`.
+- `misc/web/build.sh` is project-specific (hard-coded title and local love.js
+  checkout); adjust its paths first.
+- No unit-test framework; verify with scripted replays (below).
+
+## Layout
+
+| Path | Purpose |
+| --- | --- |
+| `main.lua` | Boot: sets LOVE require path (`src/?.lua;?.lua`), loads `src/main`. |
+| `src/main.lua` | Entry: global font, fade helper, BGM, starts loading scene. |
+| `src/base/director.lua` | Window/scale, fixed-step loop, input routing, scene switching, replay harness. |
+| `src/scene_loading.lua` | Boot scene; loads images one per tick, then runs its callback. |
+| `src/scene_circus.lua` | Active circus prototype (rules above). |
+| `src/scene_test.lua` | Example scene — copy this for new scenes. |
+| `src/utils/draw.lua` | Asset discovery/loading, `img`/`shadow`/`enclose`. |
+| `src/utils/audio.lua` | SFX registry and gapless BGM loop. |
+| `src/utils/button.lua` | Immediate-mode button. |
+| `img/`, `aud/` | Assets, scanned recursively at startup. |
+
+## Runtime model
+
+`src/main.lua` creates the loading scene with `director.set_scene(...)`. When
+images finish, its callback replaces it with `scene_circus` (the fade is
+currently disabled by `not true`).
+
+Director API:
+
+- `director.set_scene(s)` — boot only, no transition.
+- `director.replace_scene(new, transition)` — swap scenes; both scenes update
+  until the transition ends, then the old scene's `destroy()` runs.
+- `director.add_update(fn)` — global hook called each fixed step (receives the
+  frame's `dt`).
+
+Transitions are `{ dur = ticks, draw = function(x, lastScene, curScene) end }`.
+Built-in: `_G.transition_fade(r, g, b, dur)`, `dur` in ticks (default 120 = 0.5 s).
+
+The loop runs up to 16 steps of `1/240` per frame. Each step calls
+`lastScene:update()` (if any), `curScene:update()`, then every `add_update` hook.
+`REPLAY_SPEED` raises the per-frame step cap for fast scripted replays.
+
+Drawing is scaled/translated into the 1280×720 space; `love.graphics.clear` is
+wrapped to clip to the game area. Don't alter the transform or scissor outside a
+temporary `push`/`pop`.
+
+Input arrives in logical coordinates:
+
+- Left mouse only. `press → move (while held) → release`; `hover` fires on every
+  pointer move. All four callbacks are required.
+- During a transition, `press` is ignored; a release goes only to the scene that
+  was pressed.
+- `shift` toggles fullscreen on desktop; `ctrl`/`cmd + q` quits. Other keys go to
+  optional `scene.keypress` / `scene.keyrel`.
+
+## Scene contract
+
+A scene is a table returned by a factory. Required: `press(x,y)`, `hover(x,y)`,
+`move(x,y)`, `release(x,y)`, `update()`, `draw()`. Optional: `keypress(key)`,
+`keyrel(key)`, `destroy()`.
+
+```lua
+-- src/scene_foo.lua
+local draw = require 'utils/draw'
+
+return function ()
+  local s = {}
+  local W, H = W, H
+  local title = love.graphics.newText(_G['global_font'](80), 'Hello')
+
+  s.press = function (x, y) end
+  s.hover = function (x, y) end
+  s.move = function (x, y) end
+  s.release = function (x, y) end
+
+  s.update = function () end
+  s.draw = function ()
+    love.graphics.clear(0.99, 0.98, 0.88)
+    draw.img('intro_bg', W / 2, H / 2, W, H)
+    draw.shadow(0.1, 0.1, 0.1, 1, title, W / 2, H * 0.35)
+  end
+  s.destroy = function () end
+
+  return s
+end
+```
+
+Swap it in with `director.replace_scene(require('scene_foo')(),
+_G['transition_fade'](0.1, 0.1, 0.1))`. To re-enter the same module, `require`
+it lazily inside the callback (as `scene_test` does).
+
+## Drawing & images
+
+`draw` is callable; helpers:
+
+- `draw(drawable, x, y, w, h, ax, ay, r)` — centered by default; `w` alone keeps
+  the aspect ratio.
+- `draw.img(name, ...)`, `draw.shadow(r,g,b,a, drawable, ...)`, and
+  `draw.enclose(drawable, w, h)` (rounded outline with `getDimensions`/`draw`,
+  for buttons). Also `draw.get/load/unload(name)`.
+- Helpers don't set color; call `love.graphics.setColor(...)` first.
+
+Images under `img/**` (`.png`/`.jpg`) are discovered at startup. A name is the
+path below `img/` minus extension, with `/` separators (`img/ui/start.png` →
+`'ui/start'`). No registration is needed; restart after adding files. All images
+load up-front in `scene_loading` (one per tick via `draw.load_img_step`), so
+scenes can assume they exist.
+
+Fonts: `_G['global_font'](size)` returns a cached default font (28 and 36 are
+preloaded).
+
+## Audio
+
+Non-`bg_*` `.ogg` files under `aud/**` register as `sources[name]` (path below
+`aud/`, no extension); `bg_` files are for streamed music.
+
+- `audio.sfx(name, delay, loop)`, plus `sfx_stop`, `sfx_vol`, `sfx_cancel_all`.
+  Scheduled delays advance through `audio.sfx_update(dt)` (driven from
+  `add_update`).
+- `audio.loop(introPath, introLen, loopPath, loopLen, bufSize)` returns
+  `source, update`; call `update()` regularly to refill buffers. Lengths are in
+  seconds, and intro/loop formats must match. BGM setup lives in `src/main.lua`.
+
+## Buttons
+
+`button(drawable, onClick)` returns a table with `x`, `y` (center), `s` (extra
+scale), `enabled`, and `press`/`move`/`release`/`update`/`draw`. `drawable` is an
+Image, Text, or `draw.enclose(...)` wrapper. Hover scales to 1.12×; a click fires
+only if released inside. Feed it pointer events; it returns `true` when consumed.
+Set the color before drawing.
+
+## Replay testing
+
+The director runs scripts via `REPLAY_SCRIPT`, writing screenshots to
+`REPLAY_DIR` (choose writable, persistent paths):
+
+```
+1.0 screenshot loading.png
+2.0 screenshot initial.png
+2.1 move 640 468
+2.2 press 640 468
+2.4 release 640 468
+2.6 keydown n
+3.2 screenshot next.png
+```
+
+```
+REPLAY_SCRIPT=<path>/replay.txt REPLAY_DIR=<path>/out love .
+REPLAY_SPEED=4 REPLAY_SEED=25 REPLAY_SCRIPT=... REPLAY_DIR=... love .
+```
+
+- Lines are `<seconds> <action> [args]`. Actions: `move X Y`, `press X Y`,
+  `release X Y`, `keydown KEY`, `keyup KEY`, `screenshot NAME.png`.
+- `REPLAY_SPEED` fast-forwards the replay clock and fixed steps (normal play
+  remains 240 Hz). `REPLAY_SEED` makes random choices reproducible and overrides
+  the boot seed. Large speeds reduce screenshot timing precision.
+- Coordinates are logical 1280×720; keys use LOVE names. Keep lines chronological.
+- Screenshots use window resolution; a display is required (`xvfb-run` if
+  headless). Real input is disabled while replaying.
+- The process quits ~0.2 s after the last event and pending screenshots.
+- Assets load first, so leave a generous first timestamp (`*finish` marks
+  completion). The template's Start button is around `(640, 468)`.
+
+## Gotchas
+
+- `scene.update()` gets **no `dt`** and runs 240 times per second.
+- All `love.*` callbacks live in `director.lua`; add logic via scene hooks or
+  `add_update`, not by overriding them. Root `main.lua` is the LOVE entry point.
+- `W`, `H`, `_G['global_font']`, `_G['transition_fade']` are intentional globals;
+  prefer locals elsewhere.
+- Missing image/audio names fail when used, not at registration; check `img/` and
+  `aud/` when a name looks wrong.
