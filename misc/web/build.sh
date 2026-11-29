@@ -1,8 +1,8 @@
 LOVEJS_ROOT=/mnt/data/artf/lovejs/love.js
 
-TITLE="CiGA Game Jam 2026, 🐟🐐🍎🌰’s Game"
-LOVE_FILE=/tmp/CGJ2026_🐟🐐🍎🌰/CGJ2026_🐟🐐🍎🌰.love
-OUTPUT_ROOT=/tmp/CGJ2026_🐟🐐🍎🌰/CGJ2026_🐟🐐🍎🌰_web
+TITLE="Micro Jam 070"
+LOVE_FILE=${LOVE_FILE:-"/tmp/build.love"}
+OUTPUT_ROOT=${OUTPUT_ROOT:-"/tmp/build_web"}
 MEMORY=$((64 * 1048576))
 
 rm -rf "${OUTPUT_ROOT}"
