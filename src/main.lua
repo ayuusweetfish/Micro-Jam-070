@@ -1,6 +1,6 @@
 local director = require 'base/director'
 
-love.math.setRandomSeed(0)
+if os.getenv('REPLAY_SEED') == nil then love.math.setRandomSeed(0) end
 
 ------------ Font ------------
 
@@ -72,7 +72,7 @@ director.set_scene(require('scene_loading')(function ()
   bgm:setVolume(0)
 
   director.replace_scene(
-    require('scene_test')(),
+    require('scene_circus')(),
     not true and _G['transition_fade'](0.1, 0.1, 0.1) or nil)
 end, true))
 
