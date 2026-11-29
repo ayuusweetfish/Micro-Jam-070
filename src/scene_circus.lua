@@ -441,7 +441,7 @@ return function ()
     local y = love.math.random(PLAY.y1 + r + 30, yMax)
     spot = {
       phase = 'warn', t = 0,
-      warn = 3.0, onDuration = 0.9, fadeDuration = 0.4,
+      warn = 5.0, onDuration = 0.9, fadeDuration = 0.4,
       x = x, y = y, r = r, high = high,
     }
     print(string.format('[circus] spot %s at %d,%d r=%d',
