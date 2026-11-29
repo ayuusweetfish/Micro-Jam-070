@@ -253,10 +253,9 @@ return function ()
     if o.body == nil then return end
     o.x, o.y = o.body:getPosition()
     o.angle = o.body:getAngle()
-    if o.kind == 'ball' then
-      local vx = o.body:getLinearVelocity()
-      o.roll = (o.roll or 0) + vx * STEP / o.r
-    end
+    -- Balls are fixed-rotation bodies. The visual stripe is intentionally
+    -- left unrotated as well, so releasing a dragged ball never looks like a
+    -- sudden burst of angular momentum.
   end
 
   local function breakRide(p)
@@ -588,7 +587,9 @@ return function ()
       dir = love.math.random() < 0.5 and -1 or 1
     end
     speed = clamp(speed, 80, 180)
+    o.roll = 0
     o.body:setAngularVelocity(0)
+    o.body:setAngle(0)
     o.body:setLinearVelocity(dir * speed, 0)
     o.body:setAwake(true)
   end
