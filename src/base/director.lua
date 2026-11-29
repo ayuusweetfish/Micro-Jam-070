@@ -87,13 +87,13 @@ local keyrel = function (key)
 end
 
 function love.mousepressed(x, y, button, istouch, presses)
-  pointer_press((x - offsX) / globalScale, (y - offsY) / globalScale, button)
+  pointer_press(x / globalScale - offsX, y / globalScale - offsY, button)
 end
 function love.mousemoved(x, y, button, istouch)
-  pointer_move((x - offsX) / globalScale, (y - offsY) / globalScale, button)
+  pointer_move(x / globalScale - offsX, y / globalScale - offsY, button)
 end
 function love.mousereleased(x, y, button, istouch, presses)
-  pointer_release((x - offsX) / globalScale, (y - offsY) / globalScale, button)
+  pointer_release(x / globalScale - offsX, y / globalScale - offsY, button)
 end
 function love.keypressed(key)
   keypress(key)
