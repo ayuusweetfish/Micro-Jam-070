@@ -28,6 +28,8 @@ local HINT = {
   spin = 2.6, drift = 0.8,
   scale = 1.35,
   join = 3.0, merge = 0.5,
+  -- Per-light random spread; speed varies least.
+  spread = { spin = 0.06, drift = 0.35, track = 0.15, skew = 0.35, scale = 0.1 },
   phases = { 0, 2 * math.pi / 3, 4 * math.pi / 3, 5 * math.pi / 3 },
 }
 
@@ -383,18 +385,34 @@ return function ()
   ---------------------------------------------------------------------------
   -- Spotlight
 
+  local function newHintLight(angle)
+    local function vary(amount)
+      return 1 + (love.math.random() * 2 - 1) * amount
+    end
+    return {
+      angle = angle,
+      spin = HINT.spin * vary(HINT.spread.spin),
+      drift = HINT.drift * vary(HINT.spread.drift),
+      tilt = love.math.random() * math.pi * 2,
+      rx = HINT.rx * vary(HINT.spread.track),
+      ry = HINT.ry * vary(HINT.spread.track),
+      skew = (love.math.random() * 2 - 1) * HINT.spread.skew,
+      scale = HINT.scale * vary(HINT.spread.scale),
+    }
+  end
+
   local function spawnSpot()
     local high = love.math.random() < 0.35
     local r = high and 80 or 106
     local x = love.math.random(PLAY.x1 + r + 8, PLAY.x2 - r - 8)
     local yMax = high and 420 or PLAY.y2 - 80
     local y = love.math.random(PLAY.y1 + r + 30, yMax)
+    local lights = {}
+    for i = 1, #HINT.phases do lights[i] = newHintLight(HINT.phases[i]) end
     spot = {
       phase = 'warn', t = 0,
       warn = 8.0, onDuration = 0.9, fadeDuration = 0.4,
-      x = x, y = y, r = r, high = high,
-      spin = love.math.random() * math.pi * 2,
-      tilt = love.math.random() * math.pi * 2,
+      x = x, y = y, r = r, high = high, lights = lights,
     }
     print(string.format('[circus] spot %s at %d,%d r=%d',
       high and 'HIGH' or 'normal', x, y, r))
@@ -995,17 +1013,19 @@ return function ()
     local e = clamp((HINT.merge - remain) / HINT.merge, 0, 1)
     e = e * e * (3 - 2 * e)
     local count = remain > HINT.join and 3 or 4
-    local track = spot.tilt + spot.t * HINT.drift
-    local tc, ts = math.cos(track), math.sin(track)
 
     love.graphics.setBlendMode('add')
     for i = 0, count - 1 do
-      local phase = spot.spin + HINT.phases[i + 1] + spot.t * HINT.spin
-      local ox = math.cos(phase) * HINT.rx
-      local oy = math.sin(phase) * HINT.ry
-      local px = spot.x + ox * tc - oy * ts
-      local py = spot.y + ox * ts + oy * tc
-      local r = spot.r * HINT.scale
+      local h = spot.lights[i + 1]
+      local phase = h.angle + spot.t * h.spin
+      local track = h.tilt + spot.t * h.drift
+      local tc, ts = math.cos(track), math.sin(track)
+      local ox = math.cos(phase) * h.rx
+      local oy = math.sin(phase) * h.ry
+      local sx = ox + oy * h.skew
+      local px = spot.x + sx * tc - oy * ts
+      local py = spot.y + sx * ts + oy * tc
+      local r = spot.r * h.scale
       local x = px + (spot.x - px) * e
       local y = py + (spot.y - py) * e
       r = r + (spot.r - r) * e
