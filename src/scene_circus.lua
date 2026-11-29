@@ -253,9 +253,12 @@ return function ()
     if o.body == nil then return end
     o.x, o.y = o.body:getPosition()
     o.angle = o.body:getAngle()
-    -- Balls are fixed-rotation bodies. The visual stripe is intentionally
-    -- left unrotated as well, so releasing a dragged ball never looks like a
-    -- sudden burst of angular momentum.
+    if o.kind == 'ball' then
+      -- Balls never rotate, physically or visually.
+      o.roll = 0
+      o.body:setAngularVelocity(0)
+      o.body:setAngle(0)
+    end
   end
 
   local function breakRide(p)
@@ -577,20 +580,14 @@ return function ()
     print('[circus] canister activated')
   end
 
-  local function startBall(o, releaseX, startX)
-    local vx = o.body:getLinearVelocity()
-    local speed = math.abs(vx)
-    local dir
-    if math.abs(releaseX - startX) > 10 then
-      dir = releaseX > startX and 1 or -1
-    else
-      dir = love.math.random() < 0.5 and -1 or 1
-    end
-    speed = clamp(speed, 80, 180)
+  -- A released ball keeps its collision volume but not the mouse joint's
+  -- throw. It is left at rest, with no linear or angular momentum.
+  local function settleBall(o)
+    if not o.body then return end
     o.roll = 0
+    o.body:setLinearVelocity(0, 0)
     o.body:setAngularVelocity(0)
     o.body:setAngle(0)
-    o.body:setLinearVelocity(dir * speed, 0)
     o.body:setAwake(true)
   end
 
@@ -619,7 +616,6 @@ return function ()
     local ob = dragging.obj
     local bub = dragging.bubble
     local moved = dragging.moved
-    local startX = dragging.startX
 
     if dragJoint then dragJoint:destroy(); dragJoint = nil end
     dragging = nil
@@ -645,7 +641,7 @@ return function ()
         ob.fromBubble = false
         ob.bubble = nil
         updateFilter(ob)
-        if ob.kind == 'ball' then startBall(ob, x, startX) end
+        if ob.kind == 'ball' then settleBall(ob) end
         if bub then
           bub.prop = nil
           bub.carrying = false
@@ -682,7 +678,7 @@ return function ()
         return
       end
       updateFilter(ob)
-      startBall(ob, x, startX)
+      settleBall(ob)
     elseif ob.kind == 'canister' and ob.used then
       -- A fired canister may be repositioned but never taken off stage.
       updateFilter(ob)
