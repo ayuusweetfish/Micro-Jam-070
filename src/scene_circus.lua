@@ -1014,28 +1014,42 @@ return function ()
     e = e * e * (3 - 2 * e)
     local count = remain > HINT.join and 3 or 4
 
-    love.graphics.setBlendMode('add')
-    for i = 0, count - 1 do
-      local h = spot.lights[i + 1]
+    -- Keep the visible group centred while each light keeps its own track.
+    local sumX, sumY, weight = 0, 0, 0
+    for i, h in ipairs(spot.lights) do
       local phase = h.angle + spot.t * h.spin
       local track = h.tilt + spot.t * h.drift
       local tc, ts = math.cos(track), math.sin(track)
       local ox = math.cos(phase) * h.rx
       local oy = math.sin(phase) * h.ry
       local sx = ox + oy * h.skew
-      local px = spot.x + sx * tc - oy * ts
-      local py = spot.y + sx * ts + oy * tc
+      h.x = spot.x + sx * tc - oy * ts
+      h.y = spot.y + sx * ts + oy * tc
+      -- The fourth light fades in as it joins.
+      h.a = i == 4 and clamp((HINT.join - remain) / 0.3, 0, 1) or 1
+      if i <= count then
+        sumX = sumX + h.x * h.a
+        sumY = sumY + h.y * h.a
+        weight = weight + h.a
+      end
+    end
+    local shiftX = sumX / weight - spot.x
+    local shiftY = sumY / weight - spot.y
+
+    love.graphics.setBlendMode('add')
+    for i = 1, count do
+      local h = spot.lights[i]
+      local x = h.x - shiftX
+      local y = h.y - shiftY
       local r = spot.r * h.scale
-      local x = px + (spot.x - px) * e
-      local y = py + (spot.y - py) * e
+      x = x + (spot.x - x) * e
+      y = y + (spot.y - y) * e
       r = r + (spot.r - r) * e
       -- Keep the pools on stage; the track flattens against an edge.
       x = clamp(x, STAGE.x + r, STAGE.x + STAGE.w - r)
       y = clamp(y, STAGE.y + r, STAGE.y + STAGE.h - r)
-      -- The fourth light fades in as it joins.
-      local a = i == 3 and clamp((HINT.join - remain) / 0.3, 0, 1) or 1
 
-      love.graphics.setColor(light[1], light[2], light[3], 0.05 * a)
+      love.graphics.setColor(light[1], light[2], light[3], 0.05 * h.a)
       love.graphics.circle('fill', x, y, r)
     end
     love.graphics.setBlendMode('alpha')
