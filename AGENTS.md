@@ -18,8 +18,10 @@ simulation runs at a fixed **240 Hz**.
   Angular damping reduces spin on held rectangular props. Held performers use
   a small visual lean and self-right after release.
 - **Performers** — scoring causes 8 s of fatigue. A closing speed of at least
-  300 px/s along the normal at a collision point causes 8 s of dizziness.
-  Fatigue and dizziness run on separate timers.
+  360 px/s along the normal at a collision point causes 8 s of dizziness.
+  Picking up a performer also makes them dizzy until they are released and
+  touch the floor or another object. Fatigue and timed dizziness recover
+  independently of this.
 - **Scoring and eggs** — at spotlight resolution, a ready performer scores
   when released. High spots, riding, and gas each multiply the score by two.
   A tired or dizzy performer or a canister in the light adds one egg.

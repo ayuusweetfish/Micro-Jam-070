@@ -18,8 +18,7 @@ local PERFORMER_BALANCE_FREQ = 5
 local PERFORMER_BALANCE_DAMPING = 0.8
 local FATIGUE_TIME = 8
 local DIZZY_TIME = 8
--- A prop dropped about two performer diameters reaches this speed under stage gravity.
-local DIZZY_IMPACT_SPEED = 300
+local DIZZY_IMPACT_SPEED = 360
 local BALANCE_SPEED_LIMIT = 200
 local BALANCE_BRAKING = 8
 
@@ -73,8 +72,12 @@ local function distance(ax, ay, bx, by)
   return math.sqrt(dx * dx + dy * dy)
 end
 
+local function isDizzy(o)
+  return o.held or o.awaitingLanding or o.dizzyTime > 0
+end
+
 local function canPerform(o)
-  return o.fatigueTime == 0 and o.dizzyTime == 0
+  return o.fatigueTime == 0 and not isDizzy(o)
 end
 
 return function ()
@@ -98,6 +101,7 @@ return function ()
   local dragging = nil
   local spot = nil
   local world = nil
+  local floorFixture
   local firstSpotDelay = 0
   local stagehandTimer = 0
   local performerCount = 0
@@ -201,6 +205,17 @@ return function ()
     o.angle = o.body:getAngle()
   end
 
+  local function touchingStage(o)
+    for _, contact in ipairs(o.body:getContacts()) do
+      if contact:isTouching() then
+        local a, b = contact:getFixtures()
+        local other = a == o.fixture and b or a
+        if other == floorFixture or other:getUserData() then return true end
+      end
+    end
+    return false
+  end
+
   local function breakRide(p)
     p.rideJoint:destroy()
     p.rideJoint = nil
@@ -272,7 +287,10 @@ return function ()
       o.body:destroy()
     else
       dragging.joint:destroy()
-      if o.kind == 'performer' then o.body:setFixedRotation(false) end
+      if o.kind == 'performer' then
+        o.body:setFixedRotation(false)
+        o.awaitingLanding = not touchingStage(o)
+      end
       if dragging.angularDamping then o.body:setAngularDamping(dragging.angularDamping) end
     end
     dragging = nil
@@ -426,8 +444,6 @@ return function ()
         if o.kind == 'performer' then
           if not canPerform(o) then
             debris[#debris + 1] = o
-          elseif o.held then
-            addFloat('RELEASE TO SCORE', o.x, o.y - 52, C.gray, 18)
           else
             local mult = 1
             if spot.high then mult = mult * 2 end
@@ -621,12 +637,13 @@ return function ()
     local fixture = love.physics.newFixture(body, shape)
     fixture:setFriction(1)
     fixture:setRestitution(0.1)
+    return fixture
   end
 
   -- A closed boundary keeps every admitted body on stage, including held props.
   local midX, midY = (PLAY.x1 + PLAY.x2) / 2, (PLAY.y1 + FLOOR_Y) / 2
   local playW, playH = PLAY.x2 - PLAY.x1, FLOOR_Y - PLAY.y1
-  staticBox(midX, FLOOR_Y + 20, playW + 80, 40)
+  floorFixture = staticBox(midX, FLOOR_Y + 20, playW + 80, 40)
   staticBox(midX, PLAY.y1 - 20, playW + 80, 40)
   staticBox(PLAY.x1 - 20, midY, 40, playH)
   staticBox(PLAY.x2 + 20, midY, 40, playH)
@@ -695,12 +712,12 @@ return function ()
   local function updateRiders()
     for i = 1, #objects do
       local b = objects[i]
-      local canSupport = b.kind == 'ball' or (b.kind == 'performer' and b.dizzyTime == 0)
+      local canSupport = b.kind == 'ball' or (b.kind == 'performer' and not isDizzy(b))
       if canSupport and not b.held and b.rider == nil then
         for j = 1, #objects do
           local p = objects[j]
           if p.kind == 'performer' and canPerform(p)
-            and not p.held and p.riding == nil and canMount(p, b) then
+            and p.riding == nil and canMount(p, b) then
             p.riding = b
             b.rider = p
             p.rideJoint = love.physics.newMotorJoint(b.body, p.body, 0.25, true)
@@ -762,6 +779,7 @@ return function ()
     for i = 1, #objects do syncObject(objects[i]) end
     for i = 1, #objects do
       local p = objects[i]
+      if p.awaitingLanding and touchingStage(p) then p.awaitingLanding = false end
       local b = p.riding
       if b then
         local vx = balanceSpeed(p)
@@ -867,8 +885,9 @@ return function ()
       love.graphics.translate(-x, -y)
     end
 
+    local dizzy = isDizzy(o)
     local wob = 0
-    if o.dizzyTime > 0 then
+    if dizzy then
       wob = math.sin(now * 12 + o.seed) * 4
     end
     local px = x + wob
@@ -888,7 +907,7 @@ return function ()
     love.graphics.setColor(0.94, 0.94, 0.94, 1)
     love.graphics.circle('fill', px, y - 25, 11)
     love.graphics.setColor(0.05, 0.05, 0.05, 1)
-    if o.fatigueTime > 0 and o.dizzyTime == 0 then
+    if o.fatigueTime > 0 and not dizzy then
       love.graphics.setLineWidth(1.5)
       love.graphics.line(px - 6, y - 25, px - 2, y - 25)
       love.graphics.line(px + 2, y - 25, px + 6, y - 25)
@@ -900,7 +919,7 @@ return function ()
     love.graphics.setColor(outfit[1] * 0.75, outfit[2] * 0.75, outfit[3] * 0.75, 1)
     love.graphics.rectangle('fill', px - 9, y - 43, 18, 8, 2)
 
-    if o.dizzyTime > 0 then
+    if dizzy then
       love.graphics.setColor(1, 0.85, 0.3, 1)
       for i = 1, 3 do
         local a = now * 4 + i * 2.09
