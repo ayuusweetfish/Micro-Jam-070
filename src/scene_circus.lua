@@ -12,6 +12,16 @@ local PLAY = { x1 = 190, y1 = 170, x2 = 1090, y2 = 640 }
 local FLOOR_Y = 606
 local HUD_H = 84
 
+-- Box2D collision categories. Walls contain balls (and, in the final version,
+-- performers); props deliberately ignore walls so they can be dragged away.
+local CAT = {
+  floor = 1,
+  actor = 2,
+  ball = 4,
+  prop = 8,
+  wall = 16,
+}
+
 local C = {
   gold = { 1.00, 0.79, 0.30 },
   egg = { 0.68, 0.80, 0.38 },
@@ -73,14 +83,6 @@ local function clampInside(o)
   return o
 end
 
-local function hitTest(o, x, y)
-  if o.shape == 'circle' then
-    local dx, dy = x - o.x, y - o.y
-    return dx * dx + dy * dy <= (o.r + 10) ^ 2
-  end
-  return math.abs(x - o.x) <= o.w / 2 + 8 and math.abs(y - o.y) <= o.h / 2 + 8
-end
-
 local function circleHit(o, cx, cy, cr)
   if o.shape == 'circle' then
     local dx, dy = o.x - cx, o.y - cy
@@ -116,7 +118,10 @@ return function ()
   local floats = {}
   local stagehands = {}
   local dragging = nil
+  local dragJoint = nil
   local spot = nil
+  local world = nil
+  local staticBodies = {}
   local spotCooldown = 0
   local stagehandTimer = 0
   local performerCount = 0
@@ -166,15 +171,113 @@ return function ()
   end
 
   ---------------------------------------------------------------------------
-  -- Objects
+  -- Physics objects
 
-  local function newObject(kind, x, y)
+  local function categoryOf(o)
+    if o.kind == 'performer' then return CAT.actor end
+    if o.kind == 'ball' then return CAT.ball end
+    return CAT.prop
+  end
+
+  -- NOTE: love's Fixture:setMask lists categories to EXCLUDE. With no
+  -- arguments a fixture collides with every category.
+  local function updateFilter(o)
+    if not o.fixture then return end
+    o.fixture:setCategory(categoryOf(o))
+    if o.kind == 'performer' then
+      o.fixture:setMask()
+    elseif o.kind == 'ball' then
+      if o.held then
+        o.fixture:setMask(CAT.wall)
+      else
+        o.fixture:setMask()
+      end
+    else
+      o.fixture:setMask(CAT.wall)
+    end
+  end
+
+  local function makeBody(o, x, y)
+    if o.body or world == nil then return end
+    x, y = x or o.x, y or o.y
+    o.body = love.physics.newBody(world, x, y, 'dynamic')
+    local shape
+    if o.shape == 'circle' then
+      shape = love.physics.newCircleShape(o.r)
+    else
+      shape = love.physics.newRectangleShape(o.w, o.h)
+    end
+
+    local density = 0.7
+    if o.kind == 'ball' then density = 0.9
+    elseif o.kind == 'plank' then density = 0.4
+    elseif o.kind == 'crate' then density = 0.8
+    end
+
+    o.fixture = love.physics.newFixture(o.body, shape, density)
+    o.fixture:setUserData(o)
+    o.body:setUserData(o)
+
+    if o.kind == 'performer' then
+      o.body:setFixedRotation(true)
+      o.fixture:setFriction(0.6)
+      o.fixture:setRestitution(0.05)
+      o.body:setLinearDamping(0.4)
+    elseif o.kind == 'ball' then
+      o.body:setFixedRotation(true)
+      o.body:setBullet(true)
+      o.body:setSleepingAllowed(false)
+      o.fixture:setFriction(0.0)
+      o.fixture:setRestitution(0.65)
+      o.body:setLinearDamping(0.02)
+    elseif o.kind == 'plank' then
+      o.fixture:setFriction(0.8)
+      o.fixture:setRestitution(0.05)
+      o.body:setLinearDamping(0.2)
+    elseif o.kind == 'crate' then
+      o.fixture:setFriction(0.7)
+      o.fixture:setRestitution(0.05)
+      o.body:setLinearDamping(0.2)
+    elseif o.kind == 'canister' then
+      o.body:setFixedRotation(true)
+      o.fixture:setFriction(0.6)
+      o.fixture:setRestitution(0.05)
+      o.body:setLinearDamping(0.3)
+    end
+
+    updateFilter(o)
+    o.x, o.y = o.body:getPosition()
+    o.angle = 0
+    o.body:setAwake(true)
+  end
+
+  local function syncObject(o)
+    if o.body == nil then return end
+    o.x, o.y = o.body:getPosition()
+    o.angle = o.body:getAngle()
+    if o.kind == 'ball' then
+      local vx = o.body:getLinearVelocity()
+      o.roll = (o.roll or 0) + vx * STEP / o.r
+    end
+  end
+
+  local function breakRide(p)
+    if p.rideJoint then
+      p.rideJoint:destroy()
+      p.rideJoint = nil
+    end
+    local ball = p.riding
+    p.riding = nil
+    if ball and ball.rider == p then ball.rider = nil end
+  end
+
+  local function newObject(kind, x, y, withBody)
     local def = KINDS[kind]
     local o = {
       kind = kind, x = x, y = y,
       shape = def.shape, r = def.r, w = def.w, h = def.h,
       held = false, collide = true, fromBubble = false, locked = false,
-      vx = 0, roll = 0, gas = 0, used = false,
+      roll = 0, angle = 0, gas = 0, used = false,
       seed = love.math.random() * math.pi * 2,
     }
     if kind == 'performer' then
@@ -183,33 +286,46 @@ return function ()
       o.state = 'awake'
       o.timer = 0
       o.riding = nil
-    elseif kind == 'ball' then
-      o.vx = (love.math.random() < 0.5 and -1 or 1) * 55
     end
+    if withBody ~= false then makeBody(o, x, y) end
     return o
   end
 
-  local function addObject(kind, x, y)
-    local o = newObject(kind, x, y)
+  local function addObject(kind, x, y, withBody)
+    local o = newObject(kind, x, y, withBody)
     objects[#objects + 1] = o
     return o
   end
 
   local function removeObject(o)
+    if o == nil then return end
+    if o.riding then breakRide(o) end
+    if o.kind == 'ball' then
+      for i = #objects, 1, -1 do
+        local p = objects[i]
+        if p.riding == o then breakRide(p) end
+      end
+    end
+    if dragJoint and dragging and dragging.obj == o then
+      dragJoint:destroy()
+      dragJoint = nil
+      dragging = nil
+    end
+    if o.body then
+      o.body:destroy()
+      o.body = nil
+      o.fixture = nil
+    end
     for i = #objects, 1, -1 do
       if objects[i] == o then table.remove(objects, i) end
     end
-    for i = 1, #objects do
-      if objects[i].riding == o then objects[i].riding = nil end
-    end
-    o.riding = nil
     o.held = false
-    if dragging and dragging.obj == o then dragging = nil end
   end
 
   local function detachBallRiders(ball)
     for i = 1, #objects do
-      if objects[i].riding == ball then objects[i].riding = nil end
+      local p = objects[i]
+      if p.riding == ball then breakRide(p) end
     end
   end
 
@@ -270,7 +386,7 @@ return function ()
     local h = {
       side = side, age = 0, life = 30, prop = kind,
       carrying = false, leaving = false, leaveTimer = 0, expired = false,
-      propObj = newObject(kind, 0, 0),
+      propObj = newObject(kind, 0, 0, false),
     }
     stagehands[#stagehands + 1] = h
     print(string.format('[circus] stagehand %s brings %s', side, kind))
@@ -281,15 +397,15 @@ return function ()
     if h.prop == nil or h.carrying or h.leaving then return end
     local kind = h.prop
     h.carrying = true
-    local o = newObject(kind, x, y)
+    local o = newObject(kind, x, y, false)
     o.fromBubble = true
     o.collide = false
     o.bubble = h
     o.held = true
     objects[#objects + 1] = o
     dragging = {
-      obj = o, dx = 0, dy = 0, startX = x, startY = y,
-      moved = 0, bubble = h,
+      obj = o, joint = nil, offX = 0, offY = 0,
+      startX = x, startY = y, moved = 0, bubble = h,
     }
     print(string.format('[circus] taking %s from %s bubble', kind, h.side))
   end
@@ -389,11 +505,31 @@ return function ()
   ---------------------------------------------------------------------------
   -- Game lifecycle
 
-  resetToTitle = function ()
-    state = 'title'
+  local function clearObjects()
+    if dragJoint then dragJoint:destroy(); dragJoint = nil end
     dragging = nil
-    spot = nil
+    for i = 1, #objects do
+      local o = objects[i]
+      if o.rideJoint then
+        o.rideJoint:destroy()
+        o.rideJoint = nil
+      end
+    end
+    for i = 1, #objects do
+      local o = objects[i]
+      if o.body then
+        o.body:destroy()
+        o.body = nil
+        o.fixture = nil
+      end
+    end
     objects = {}
+  end
+
+  resetToTitle = function ()
+    clearObjects()
+    state = 'title'
+    spot = nil
     stagehands = {}
     floats = {}
     score = 0
@@ -405,33 +541,31 @@ return function ()
   end
 
   local function startGame()
+    clearObjects()
     state = 'playing'
     score = 0
     eggs = 0
     eggShake = 0
     overTimer = 0
     titleRise = 0
-    dragging = nil
     spot = nil
-    objects = {}
     stagehands = {}
     floats = {}
     performerCount = 0
     spotCooldown = 3.2
     stagehandTimer = 6.5
 
-    addObject('performer', 430, 578)
-    addObject('performer', 850, 578)
-    local ball = addObject('ball', 640, 578)
-    ball.vx = 0
-    addObject('crate', 300, 574)
-    addObject('plank', 950, 597)
-    addObject('canister', 1015, 580)
+    addObject('crate', 300, FLOOR_Y - 31)
+    addObject('performer', 430, FLOOR_Y - 24)
+    addObject('ball', 640, FLOOR_Y - 28)
+    addObject('performer', 760, FLOOR_Y - 24)
+    addObject('plank', 900, FLOOR_Y - 8)
+    addObject('canister', 1050, FLOOR_Y - 26)
     print('[circus] game start')
   end
 
   local function activateCanister(o)
-    if o.used then return end
+    if o.used or o.body == nil then return end
     o.used = true
     o.locked = true
     o.gas = 5
@@ -439,12 +573,37 @@ return function ()
     print('[circus] canister activated')
   end
 
+  local function startBall(o, releaseX, startX)
+    local vx = o.body:getLinearVelocity()
+    local speed = math.abs(vx)
+    local dir
+    if math.abs(releaseX - startX) > 10 then
+      dir = releaseX > startX and 1 or -1
+    else
+      dir = love.math.random() < 0.5 and -1 or 1
+    end
+    speed = clamp(speed, 80, 180)
+    o.body:setAngularVelocity(0)
+    o.body:setLinearVelocity(dir * speed, 0)
+    o.body:setAwake(true)
+  end
+
   local function beginDrag(o, x, y)
-    o.held = true
-    if o.riding then o.riding = nil end
+    if o.body == nil then return end
+    if o.riding then breakRide(o) end
     if o.kind == 'ball' then detachBallRiders(o) end
+    o.held = true
+    updateFilter(o)
+    o.body:setAwake(true)
+    local bx, by = o.body:getPosition()
+    if dragJoint then dragJoint:destroy() end
+    dragJoint = love.physics.newMouseJoint(o.body, bx, by)
+    dragJoint:setMaxForce(5000)
+    dragJoint:setFrequency(9)
+    dragJoint:setDampingRatio(1)
     dragging = {
-      obj = o, dx = o.x - x, dy = o.y - y,
+      obj = o, joint = dragJoint,
+      offX = bx - x, offY = by - y,
       startX = x, startY = y, moved = 0, bubble = o.bubble,
     }
   end
@@ -454,20 +613,33 @@ return function ()
     local ob = dragging.obj
     local bub = dragging.bubble
     local moved = dragging.moved
+    local startX = dragging.startX
+
+    if dragJoint then dragJoint:destroy(); dragJoint = nil end
+    dragging = nil
     ob.held = false
+    if ob.body then
+      syncObject(ob)
+      ob.body:setAwake(true)
+    end
+
+    -- A click (not a drag) on a placed canister fires it.
+    if ob.kind == 'canister' and not ob.used and ob.body
+      and not ob.fromBubble and moved < 6 then
+      activateCanister(ob)
+      return
+    end
 
     if ob.fromBubble then
-      if fullyInside(ob) or pointInPlay(ob.x, ob.y) then
+      if ob.body and (fullyInside(ob) or pointInPlay(ob.x, ob.y)) then
         clampInside(ob)
+        ob.body:setPosition(ob.x, ob.y)
+        ob.body:setLinearVelocity(0, 0)
         ob.collide = true
         ob.fromBubble = false
         ob.bubble = nil
-        if ob.kind == 'ball' then
-          ob.y = FLOOR_Y - ob.r
-          if math.abs(ob.vx) < 1 then
-            ob.vx = (love.math.random() < 0.5 and -1 or 1) * 55
-          end
-        end
+        updateFilter(ob)
+        if ob.kind == 'ball' then startBall(ob, x, startX) end
         if bub then
           bub.prop = nil
           bub.carrying = false
@@ -485,21 +657,69 @@ return function ()
           end
         end
       end
-    elseif ob.kind == 'canister' and not ob.used and moved < 6 then
-      activateCanister(ob)
-    elseif not ob.locked and not pointInPlay(ob.x, ob.y) then
-      print('[circus] discarded: ' .. ob.kind)
-      removeObject(ob)
-    else
-      clampInside(ob)
-      if ob.kind == 'ball' then
-        ob.y = FLOOR_Y - ob.r
-        if math.abs(ob.vx) < 1 then
-          ob.vx = (love.math.random() < 0.5 and -1 or 1) * 55
-        end
-      end
+      return
     end
-    dragging = nil
+
+    if ob.kind == 'performer' then
+      -- A performer released outside the stage is discarded.
+      if not pointInPlay(ob.x, ob.y) then
+        print('[circus] discarded: performer')
+        removeObject(ob)
+        return
+      end
+      ob.body:setLinearVelocity(0, 0)
+      ob.body:setAngularVelocity(0)
+    elseif ob.kind == 'ball' then
+      if not pointInPlay(ob.x, ob.y) then
+        print('[circus] discarded: ball')
+        removeObject(ob)
+        return
+      end
+      updateFilter(ob)
+      startBall(ob, x, startX)
+    elseif ob.kind == 'canister' and ob.used then
+      -- A fired canister may be repositioned but never taken off stage.
+      updateFilter(ob)
+      if not pointInPlay(ob.x, ob.y) then
+        clampInside(ob)
+        ob.body:setPosition(ob.x, ob.y)
+      end
+      ob.body:setLinearVelocity(0, 0)
+      ob.body:setAngularVelocity(0)
+    else
+      updateFilter(ob)
+      if not pointInPlay(ob.x, ob.y) then
+        print('[circus] discarded: ' .. ob.kind)
+        removeObject(ob)
+        return
+      end
+      ob.body:setLinearVelocity(0, 0)
+      ob.body:setAngularVelocity(0)
+    end
+  end
+
+  -- A performer is "on" a ball when its centre is above the ball, within the
+  -- 60 degree cone of vertical, and close enough to the ball's top.
+  local function canMount(p, ball)
+    if p.kind ~= 'performer' or ball.kind ~= 'ball' then return false end
+    if p.body == nil or ball.body == nil then return false end
+    if p.riding or ball.rider then return false end
+    local dx, dy = p.x - ball.x, p.y - ball.y
+    if dy >= 0 then return false end
+    local feet = p.y + 24
+    if feet > ball.y - ball.r + 4 then return false end
+    local dist = math.sqrt(dx * dx + dy * dy)
+    local angle = math.deg(math.atan2(math.abs(dx), -dy))
+    return angle < 60 and dist <= ball.r + 24 + 28
+  end
+
+  local function knockPerformer(p, ball)
+    if p.state ~= 'awake' or p.riding then return end
+    p.state = 'dizzy'
+    p.timer = 0
+    addFloat('DIZZY!', p.x, p.y - 66, C.egg, 24)
+    addEgg(p.x, p.y - 38)
+    print(string.format('[circus] ball knocks performer, eggs=%d', eggs))
   end
 
   local function updatePerformers(dt)
@@ -524,77 +744,99 @@ return function ()
     end
   end
 
-  local function updateBall(ball, dt)
-    if ball.held then return end
-    ball.x = ball.x + ball.vx * dt
-    if ball.x - ball.r < PLAY.x1 then
-      ball.x = PLAY.x1 + ball.r
-      ball.vx = math.abs(ball.vx)
-    elseif ball.x + ball.r > PLAY.x2 then
-      ball.x = PLAY.x2 - ball.r
-      ball.vx = -math.abs(ball.vx)
-    end
-    ball.roll = ball.roll + ball.vx * dt / ball.r
+  ---------------------------------------------------------------------------
+  -- Box2D world and contacts
 
-    -- A rolling ball knocks over an awake performer and makes a mess.
-    if math.abs(ball.vx) > 15 then
-      for i = 1, #objects do
-        local p = objects[i]
-        if p.kind == 'performer' and p.state == 'awake'
-          and p.riding ~= ball and p.riding == nil and not p.held then
-          local rr = ball.r + p.r
-          local dx, dy = p.x - ball.x, p.y - ball.y
-          if dx * dx + dy * dy <= rr * rr then
-            p.state = 'dizzy'
-            p.timer = 0
-            ball.vx = -ball.vx * 0.9
-            addFloat('DIZZY!', p.x, p.y - 66, C.egg, 24)
-            addEgg(p.x, p.y - 38)
-            print(string.format('[circus] ball knocks performer, eggs=%d', eggs))
-            if state ~= 'playing' then return end
-          end
-        end
-      end
-    end
+  local function pairOf(fa, fb)
+    local a = fa:getUserData()
+    local b = fb:getUserData()
+    if a == nil or b == nil then return nil end
+    if a.kind == 'ball' and b.kind == 'performer' then return a, b end
+    if b.kind == 'ball' and a.kind == 'performer' then return b, a end
+    return nil
+  end
 
+  local function beginContact(fa, fb, contact)
+    if state ~= 'playing' then return end
+    local ball, actor = pairOf(fa, fb)
+    if ball == nil or actor == nil then return end
+    if ball.held or actor.held then return end
+    if actor.state ~= 'awake' or actor.riding then return end
+    if canMount(actor, ball) then return end
+    local vx, vy = ball.body:getLinearVelocity()
+    if vx * vx + vy * vy < 25 * 25 then return end
+    knockPerformer(actor, ball)
+  end
+
+  local function preSolve(fa, fb, contact)
+    if state ~= 'playing' then return end
+    local ball, actor = pairOf(fa, fb)
+    if ball == nil or actor == nil then return end
+    if ball.held or actor.held then return end
+    if actor.state ~= 'awake' or actor.riding then return end
+    if canMount(actor, ball) then
+      contact:setEnabled(false)
+    end
+  end
+
+  love.physics.setMeter(64)
+  world = love.physics.newWorld(0, 9.81 * 64, true)
+  world:setCallbacks(beginContact, nil, preSolve, nil)
+
+  local function staticBox(cx, cy, w, h, cat, mask)
+    local body = love.physics.newBody(world, cx, cy, 'static')
+    local shape = love.physics.newRectangleShape(w, h)
+    local fixture = love.physics.newFixture(body, shape)
+    fixture:setCategory(cat)
+    fixture:setMask(unpack(mask))
+    fixture:setFriction(0.7)
+    fixture:setRestitution(0.1)
+    staticBodies[#staticBodies + 1] = body
+    return body, fixture
+  end
+
+  -- A floor across the whole visible stage.
+  staticBox(W / 2, FLOOR_Y + 20, W + 400, 40, CAT.floor, {})
+  -- Invisible proscenium walls. They only contain the ball; props and
+  -- performers currently pass through them.
+  local wallExclude = { CAT.floor, CAT.prop, CAT.actor }
+  local wallH = FLOOR_Y - PLAY.y1 + 40
+  staticBox(PLAY.x1 - 10, (PLAY.y1 + FLOOR_Y) / 2, 20, wallH, CAT.wall, wallExclude)
+  staticBox(PLAY.x2 + 10, (PLAY.y1 + FLOOR_Y) / 2, 20, wallH, CAT.wall, wallExclude)
+  staticBox((PLAY.x1 + PLAY.x2) / 2, PLAY.y1 - 10, PLAY.x2 - PLAY.x1, 20,
+    CAT.wall, wallExclude)
+
+  local function updateRiders()
     for i = 1, #objects do
-      local p = objects[i]
-      if p.riding == ball and not p.held then
-        p.x = ball.x
-        p.y = ball.y - ball.r - 28
-      end
-    end
-
-    -- Mount the ball if the performer is above it, close enough, and inside
-    -- the 60 degree cone around vertical.
-    for i = 1, #objects do
-      local p = objects[i]
-      if p.kind == 'performer' and p.state == 'awake'
-        and p.riding == nil and not p.held and not ball.held then
-        local dx, dy = p.x - ball.x, p.y - ball.y
-        local feet = p.y + 28
-        if dy < 0 and feet <= ball.y - ball.r + 4 then
-          local dist = math.sqrt(dx * dx + dy * dy)
-          local angle = math.deg(math.atan2(math.abs(dx), -dy))
-          if angle < 60 and dist <= ball.r + p.r + 28 then
-            p.riding = ball
-            p.x = ball.x
-            p.y = ball.y - ball.r - 28
-            addFloat('BALL x2', p.x, p.y - 44, C.mint, 22)
+      local b = objects[i]
+      if b.kind == 'ball' and b.body and not b.held and b.rider == nil then
+        for j = 1, #objects do
+          local p = objects[j]
+          if p.kind == 'performer' and p.state == 'awake' and p.body
+            and not p.held and p.riding == nil and canMount(p, b) then
+            local bx, by = b.body:getPosition()
+            p.body:setPosition(bx, by - b.r - 24)
+            local vx, vy = b.body:getLinearVelocity()
+            p.body:setLinearVelocity(vx, vy)
+            p.body:setAngularVelocity(0)
+            p.body:setAwake(true)
+            p.x, p.y = p.body:getPosition()
+            p.riding = b
+            b.rider = p
+            p.rideJoint = love.physics.newWeldJoint(b.body, p.body, bx, by, false)
+            addFloat('BALL x2', bx, by - b.r - 60, C.mint, 22)
+            break
           end
         end
       end
     end
   end
 
-  local function updateBalls(dt)
-    for i = 1, #objects do
-      local o = objects[i]
-      if o.kind == 'ball' then
-        updateBall(o, dt)
-        if state ~= 'playing' then return end
-      end
-    end
+  local function updatePhysics(dt)
+    world:update(dt)
+    for i = 1, #objects do syncObject(objects[i]) end
+    if state ~= 'playing' then return end
+    updateRiders()
   end
 
   local function updateStagehands(dt)
@@ -629,7 +871,7 @@ return function ()
     if titleRise < 1.2 then titleRise = titleRise + dt end
     updateCanisters(dt)
     updatePerformers(dt)
-    updateBalls(dt)
+    updatePhysics(dt)
     if state ~= 'playing' then return end
     updateStagehands(dt)
     updateSpot(dt)
@@ -739,26 +981,34 @@ return function ()
   end
 
   local function drawPlank(o)
-    local x, y, w, h = o.x, o.y, o.w, o.h
+    local w, h = o.w, o.h
+    love.graphics.push()
+    love.graphics.translate(o.x, o.y)
+    love.graphics.rotate(o.angle or 0)
     love.graphics.setColor(0.55, 0.35, 0.20, 1)
-    love.graphics.rectangle('fill', x - w / 2, y - h / 2, w, h, 2)
+    love.graphics.rectangle('fill', -w / 2, -h / 2, w, h, 2)
     love.graphics.setColor(0.15, 0.10, 0.06, 1)
     love.graphics.setLineWidth(2)
-    love.graphics.rectangle('line', x - w / 2, y - h / 2, w, h, 2)
+    love.graphics.rectangle('line', -w / 2, -h / 2, w, h, 2)
     love.graphics.setColor(0.76, 0.53, 0.29, 1)
-    love.graphics.line(x - w / 2 + 8, y, x + w / 2 - 8, y)
+    love.graphics.line(-w / 2 + 8, 0, w / 2 - 8, 0)
+    love.graphics.pop()
   end
 
   local function drawCrate(o)
-    local x, y, w, h = o.x, o.y, o.w, o.h
+    local w, h = o.w, o.h
+    love.graphics.push()
+    love.graphics.translate(o.x, o.y)
+    love.graphics.rotate(o.angle or 0)
     love.graphics.setColor(0.50, 0.30, 0.16, 1)
-    love.graphics.rectangle('fill', x - w / 2, y - h / 2, w, h, 3)
+    love.graphics.rectangle('fill', -w / 2, -h / 2, w, h, 3)
     love.graphics.setColor(0.15, 0.10, 0.06, 1)
     love.graphics.setLineWidth(2)
-    love.graphics.rectangle('line', x - w / 2, y - h / 2, w, h, 3)
+    love.graphics.rectangle('line', -w / 2, -h / 2, w, h, 3)
     love.graphics.setColor(0.68, 0.45, 0.24, 1)
-    love.graphics.line(x - w / 2 + 6, y - h / 2 + 6, x + w / 2 - 6, y + h / 2 - 6)
-    love.graphics.line(x + w / 2 - 6, y - h / 2 + 6, x - w / 2 + 6, y + h / 2 - 6)
+    love.graphics.line(-w / 2 + 6, -h / 2 + 6, w / 2 - 6, h / 2 - 6)
+    love.graphics.line(w / 2 - 6, -h / 2 + 6, -w / 2 + 6, h / 2 - 6)
+    love.graphics.pop()
   end
 
   local function drawCanister(o)
@@ -1124,10 +1374,18 @@ return function ()
       end
     end
 
-    -- Topmost prop first.
+    -- Performers are drawn above other props, so test them first.
     for i = #objects, 1, -1 do
       local o = objects[i]
-      if not o.held and hitTest(o, x, y) then
+      if o.kind == 'performer' and not o.held and o.fixture and o.fixture:testPoint(x, y) then
+        print('[circus] grab ' .. o.kind)
+        beginDrag(o, x, y)
+        return
+      end
+    end
+    for i = #objects, 1, -1 do
+      local o = objects[i]
+      if o.kind ~= 'performer' and not o.held and o.fixture and o.fixture:testPoint(x, y) then
         print('[circus] grab ' .. o.kind)
         beginDrag(o, x, y)
         return
@@ -1145,12 +1403,32 @@ return function ()
     end
     if state ~= 'playing' or dragging == nil then return end
     local o = dragging.obj
-    o.x = x + dragging.dx
-    o.y = y + dragging.dy
     dragging.moved = math.max(dragging.moved,
       distance(x, y, dragging.startX, dragging.startY))
-    if o.fromBubble then
-      o.collide = fullyInside(o)
+
+    if dragging.joint then
+      dragging.joint:setTarget(x + dragging.offX, y + dragging.offY)
+      if o.body then o.body:setAwake(true) end
+    else
+      o.x = x
+      o.y = y
+      if o.fromBubble then o.collide = fullyInside(o) end
+      if o.fromBubble and o.body == nil and fullyInside(o) then
+        makeBody(o, o.x, o.y)
+        if o.body then
+          o.collide = true
+          o.body:setLinearVelocity(0, 0)
+          local bx, by = o.body:getPosition()
+          if dragJoint then dragJoint:destroy() end
+          dragJoint = love.physics.newMouseJoint(o.body, bx, by)
+          dragJoint:setMaxForce(5000)
+          dragJoint:setFrequency(9)
+          dragJoint:setDampingRatio(1)
+          dragging.joint = dragJoint
+          dragging.offX = bx - x
+          dragging.offY = by - y
+        end
+      end
     end
   end
 
@@ -1163,6 +1441,7 @@ return function ()
       finishDrag(x, y)
     end
   end
+
 
 
   s.update = function ()
