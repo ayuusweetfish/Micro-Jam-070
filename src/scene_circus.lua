@@ -576,10 +576,10 @@ return function ()
   end
 
   -- A released ball keeps its collision volume but not the mouse joint's
-  -- throw. It is left at rest, with no linear or angular momentum.
+  -- throw. It is left at rest, with no linear or angular momentum. Its visual
+  -- roll is retained so the stripe does not snap back when the mouse is let go.
   local function settleBall(o)
     if not o.body then return end
-    o.roll = 0
     o.body:setLinearVelocity(0, 0)
     o.body:setAngularVelocity(0)
     o.body:setAngle(0)
