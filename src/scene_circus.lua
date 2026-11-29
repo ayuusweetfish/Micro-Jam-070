@@ -770,7 +770,12 @@ return function ()
     if state ~= 'playing' then return end
     local ball, actor = pairOf(fa, fb)
     if ball == nil or actor == nil then return end
-    if ball.held or actor.held then return end
+    -- While the player is dragging either body, suppress ball/performer
+    -- contact so that placement is not fouled by a physics shove.
+    if ball.held or actor.held then
+      contact:setEnabled(false)
+      return
+    end
     if actor.state ~= 'awake' or actor.riding then return end
     if canMount(actor, ball) then
       contact:setEnabled(false)
