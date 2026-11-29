@@ -453,21 +453,28 @@ return function ()
       if o.collide and circleHit(o, spot.x, spot.y, spot.r) then
         if o.kind == 'performer' then
           if o.state == 'awake' then
-            local mult = 1
-            if spot.high then mult = mult * 2 end
-            if o.riding then mult = mult * 2 end
-            if inGas(o) then mult = mult * 2 end
-            score = score + mult
-            gained = gained + mult
-            addFloat('+' .. mult, o.x, o.y - 52, C.gold, mult > 2 and 32 or 28)
-            o.state = 'sleep'
-            o.timer = 0
-            print(string.format('[circus] performer scores %d (high=%s ball=%s gas=%s)',
-              mult, tostring(spot.high), tostring(o.riding ~= nil), tostring(inGas(o))))
+            if o.held then
+              -- A grabbed performer is still being arranged, not performing.
+              addFloat('RELEASE TO SCORE', o.x, o.y - 52, C.gray, 18)
+            else
+              local mult = 1
+              if spot.high then mult = mult * 2 end
+              if o.riding then mult = mult * 2 end
+              if inGas(o) then mult = mult * 2 end
+              score = score + mult
+              gained = gained + mult
+              addFloat('+' .. mult, o.x, o.y - 52, C.gold, mult > 2 and 32 or 28)
+              o.state = 'sleep'
+              o.timer = 0
+              print(string.format('[circus] performer scores %d (high=%s ball=%s gas=%s)',
+                mult, tostring(spot.high), tostring(o.riding ~= nil), tostring(inGas(o))))
+            end
           elseif o.state == 'sleep' then
+            -- Sleeping performers count as clutter even while dragged.
             debris[#debris + 1] = o
           end
         elseif o.kind == 'canister' then
+          -- Canisters count as clutter even while dragged.
           debris[#debris + 1] = o
         end
       end
