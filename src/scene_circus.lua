@@ -810,9 +810,39 @@ return function ()
     end
   end
 
+  -- A dragged body is effectively moved by the mouse, so a contact can give
+  -- the other body an enormous impulse. Cap the pushed body's speed so props
+  -- and performers get nudged aside instead of launched across the stage.
+  local PUSH_MAX_SPEED = 160
+
+  local function postSolve(fa, fb, contact, normalImpulse, tangentImpulse)
+    if state ~= 'playing' or dragging == nil or dragging.obj.body == nil then
+      return
+    end
+    local held = dragging.obj.body
+    local a, b = fa:getBody(), fb:getBody()
+    local other
+    if a == held then
+      other = b
+    elseif b == held then
+      other = a
+    end
+    if other == nil or other:getType() ~= 'dynamic' then return end
+    local vx, vy = other:getLinearVelocity()
+    local speed = math.sqrt(vx * vx + vy * vy)
+    if speed > PUSH_MAX_SPEED then
+      other:setLinearVelocity(vx / speed * PUSH_MAX_SPEED,
+        vy / speed * PUSH_MAX_SPEED)
+    end
+    local av = other:getAngularVelocity()
+    if math.abs(av) > 4 then
+      other:setAngularVelocity(av > 0 and 4 or -4)
+    end
+  end
+
   love.physics.setMeter(64)
   world = love.physics.newWorld(0, 9.81 * 64, true)
-  world:setCallbacks(beginContact, nil, preSolve, nil)
+  world:setCallbacks(beginContact, nil, preSolve, postSolve)
 
   local function staticBox(cx, cy, w, h, cat, mask)
     local body = love.physics.newBody(world, cx, cy, 'static')
