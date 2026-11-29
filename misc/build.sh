@@ -1,6 +1,7 @@
 cd "$(dirname "$0")/.."
 
 LOVE_FILE="/tmp/build.love"
+JS_RUN=${JS_RUN:-"deno run"}
 
 t=$(mktemp -d)
 wd=$PWD
@@ -10,7 +11,7 @@ cp -pr aud img main.lua src "$t/"
   if [ "$1" != "nomin" ]; then
     echo Minifying
     find . -type f -name '*.lua' | while read i; do
-      deno run "$wd/misc/luamin/node_modules/luamin/bin/luamin" -c < "$i" > "$t/_tmp"
+      ${JS_RUN} "$wd/misc/luamin/node_modules/luamin/bin/luamin" -c < "$i" > "$t/_tmp"
       mv "$t/_tmp" "$i"
     done
   fi
