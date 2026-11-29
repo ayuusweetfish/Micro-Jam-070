@@ -3,17 +3,18 @@ local draw = require 'utils/draw'
 local audio = require 'utils/audio'
 local button = require 'utils/button'
 
-return function ()
+return function (n)
   local s = {}
   local W, H = W, H
   local font = _G['global_font']
 
-  local t1 = love.graphics.newText(font(80), 'Game')
+  n = n or 1
+  local t1 = love.graphics.newText(font(80), 'Scene ' .. n)
 
   local btn = button(
     draw.enclose(love.graphics.newText(font(36), 'Start'), 120, 60),
     function ()
-      director.replace_scene(require('scene_intro')(), _G['transition_fade'](0.1, 0.1, 0.1))
+      director.replace_scene(require('scene_intro')(n + 1), _G['transition_fade'](0.1, 0.1, 0.1))
       audio.sfx('newspaper')
     end
   )
