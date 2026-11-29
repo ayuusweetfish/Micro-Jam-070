@@ -1,6 +1,6 @@
 local director = require 'base/director'
 
-love.math.setRandomSeed(0)
+if os.getenv('REPLAY_SEED') == nil then love.math.setRandomSeed(0) end
 
 ------------ Font ------------
 
