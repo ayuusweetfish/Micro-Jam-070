@@ -71,6 +71,10 @@ return function ()
   local ART_SX = W / STAGEHAND.art.canvas
   local ART_SY = H * BG.stretchY / STAGEHAND.art.canvasH
   local BG_H = H * BG.stretchY
+  local INTRO_FIT = BG.introFit
+  local INTRO_SCALE = (INTRO_FIT.floor - INTRO_FIT.top)
+    / (INTRO_FIT.artBottom - INTRO_FIT.artTop)
+  local INTRO_OFFSET = INTRO_FIT.top - INTRO_FIT.artTop * INTRO_SCALE
   local STAFF_W = STAGEHAND.art.width * ART_SX
   local STAFF_H = STAGEHAND.art.height * ART_SY
 
@@ -1272,7 +1276,12 @@ return function ()
   local function drawBackground()
     love.graphics.clear(0.045, 0.045, 0.05)
     love.graphics.setColor(1, 1, 1, 1)
-    draw.img(BG.sequence[bgIndex], W / 2, BG_H / 2, W, BG_H)
+    local h, top = BG_H, 0
+    if bgIndex < #BG.sequence then
+      h = BG_H * INTRO_SCALE
+      top = INTRO_OFFSET * ART_SY
+    end
+    draw.img(BG.sequence[bgIndex], W / 2, top + h / 2, W, h)
     draw.img('frame', W / 2, BG_H / 2, W, BG_H)
   end
 

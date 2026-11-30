@@ -18,6 +18,12 @@ return {
     sequence = { 'bg-intro-1', 'bg-intro-2', 'bg-intro-3', 'bg' },
     step = 0.6,
     stretchY = 1.18,
+    -- The curtain art hangs lower than the tent floor. Fit its top and hem
+    -- between the tent top and floor so the opening sequence lines up.
+    introFit = {
+      artTop = 83, artBottom = 907,
+      top = 50, floor = 770,
+    },
   },
 
   -- Physics ----------------------------------------------------------------
