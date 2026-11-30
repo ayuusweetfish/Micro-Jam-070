@@ -30,6 +30,20 @@ local BG = CFG.background
 local COVER = BG.cover
 local TRUMPET = CFG.trumpet
 
+-- UI art layout ------------------------------------------------------------
+local SCOREBOARD = {
+  art = 'scoreboard', x = 0, y = 0,
+  scoreX = 242, scoreY = 112, scoreSize = 42,
+}
+local RULES = {
+  art = 'scoring', h = 580, y = 330,
+  button = 'start', buttonY = 667, buttonScale = 0.9,
+}
+local RESULT = {
+  art = 'result', h = 600, top = 40, slideTime = 0.5,
+  scoreSize = 56, scoreFrac = 283 / 851, buttonY = 678,
+}
+
 -- The guided first show is on by default for each session. Set
 -- CIRCUS_SKIP_TUTORIAL to any non-empty value to jump straight into the show.
 local tutorialSeen = (os.getenv('CIRCUS_SKIP_TUTORIAL') or '') ~= ''
@@ -103,6 +117,13 @@ return function ()
   local HUD_EGG_H = 28
   local HUD_EGG_W = EGG_ART_W * HUD_EGG_H / EGG_ART_H
 
+  local function artWidthAtHeight(name, height)
+    local iw, ih = draw.get(name):getDimensions()
+    return iw * height / ih
+  end
+  local RULES_W = artWidthAtHeight(RULES.art, RULES.h)
+  local RESULT_W = artWidthAtHeight(RESULT.art, RESULT.h)
+
   local resetToTitle
 
   local state = 'title'
@@ -161,15 +182,15 @@ return function ()
     resetToTitle()
   end)
   confirmBtn.x = W / 2
-  confirmBtn.y = 492
+  confirmBtn.y = RESULT.buttonY
   confirmBtn.enabled = false
 
-  local closeLabel = love.graphics.newText(font(30), 'START SHOW')
-  local closeBtn = button(draw.enclose(closeLabel, 260, 70), function ()
+  local closeBtn = button(draw.get(RULES.button), function ()
     if finishTutorial then finishTutorial() end
   end)
   closeBtn.x = W / 2
-  closeBtn.y = 582
+  closeBtn.y = RULES.buttonY
+  closeBtn.s = RULES.buttonScale
   closeBtn.enabled = false
 
   ---------------------------------------------------------------------------
@@ -2193,9 +2214,10 @@ return function ()
   -- UI
 
   local function drawHUD()
-    love.graphics.setFont(font(38))
     love.graphics.setColor(1, 1, 1, 1)
-    love.graphics.print(tostring(score), 56, 42)
+    draw.img(SCOREBOARD.art, SCOREBOARD.x, SCOREBOARD.y, nil, nil, 0, 0)
+    printCentered(tostring(score), SCOREBOARD.scoreSize,
+      SCOREBOARD.scoreX, SCOREBOARD.scoreY, { 0, 0, 0 })
 
     for i = 1, EGG_MAX do
       local ex = W - 62 - (EGG_MAX - i) * 30
@@ -2222,15 +2244,15 @@ return function ()
     local a = math.min(1, overTimer / 0.35)
     love.graphics.setColor(0, 0, 0, 0.65 * a)
     love.graphics.rectangle('fill', 0, 0, W, H)
-    local px, py, pw, ph = W / 2 - 280, 160, 560, 400
-    love.graphics.setColor(0.06, 0.06, 0.07, a)
-    love.graphics.rectangle('fill', px, py, pw, ph)
-    love.graphics.setColor(0.85, 0.85, 0.87, a)
-    love.graphics.setLineWidth(2)
-    love.graphics.rectangle('line', px, py, pw, ph)
-    printCentered('SHOW IS OVER', 48, W / 2, py + 64, C.white, a)
-    printCentered('FINAL SCORE', 18, W / 2, py + 122, C.gray, 0.9 * a)
-    printCentered(tostring(score), 90, W / 2, py + 188, C.gold, a)
+
+    -- The result scroll drops in from above the window.
+    local t = math.min(1, overTimer / RESULT.slideTime)
+    local e = 1 - (1 - t) ^ 3
+    local top = RESULT.top - (1 - e) * (RESULT.h + RESULT.top)
+    love.graphics.setColor(1, 1, 1, 1)
+    draw.img(RESULT.art, W / 2, top + RESULT.h / 2, RESULT_W, RESULT.h)
+    printCentered(tostring(score), RESULT.scoreSize, W / 2,
+      top + RESULT.h * RESULT.scoreFrac, { 0, 0, 0 })
     if overTimer > 0.55 then
       love.graphics.setColor(0.93, 0.93, 0.93, 1)
       confirmBtn:draw()
@@ -2396,46 +2418,9 @@ return function ()
   local function drawRules()
     love.graphics.setColor(0, 0, 0, 0.72)
     love.graphics.rectangle('fill', 0, 0, W, H)
-    local px, py, pw, ph = W / 2 - 360, 84, 720, 552
-    love.graphics.setColor(0.06, 0.06, 0.07, 1)
-    love.graphics.rectangle('fill', px, py, pw, ph)
-    love.graphics.setColor(0.85, 0.85, 0.87, 1)
-    love.graphics.setLineWidth(2)
-    love.graphics.rectangle('line', px, py, pw, ph)
 
-    printCentered('HOW TO SCORE', 44, W / 2, py + 56, C.gold)
-
-    local function rule(text, rowY)
-      love.graphics.setFont(font(26))
-      love.graphics.setColor(0.93, 0.93, 0.93, 1)
-      love.graphics.print(text, 500, rowY - font(26):getHeight() / 2)
-    end
-
-    local row1 = py + 160
-    -- A small spot picks out the base scoring icon.
-    local sx, sy = 400, row1 + 17
-    love.graphics.setColor(SPOT.filter[1], SPOT.filter[2], SPOT.filter[3], 0.12)
-    love.graphics.polygon('fill', sx - 14, sy - 78, sx + 14, sy - 78,
-      sx + 46, sy, sx - 46, sy)
-    love.graphics.setColor(SPOT.filter[1], SPOT.filter[2], SPOT.filter[3], 0.30)
-    love.graphics.ellipse('fill', sx, sy, 46, 13)
-    love.graphics.setColor(SPOT.light[1], SPOT.light[2], SPOT.light[3], 0.85)
-    love.graphics.setLineWidth(2)
-    love.graphics.ellipse('line', sx, sy, 46, 13)
-    drawMiniPerformer(400, row1, 0.7)
-    rule('performer = 1 pt', row1)
-
-    local row2 = py + 280
-    drawMiniBall(400, row2 + 28, 0.55)
-    drawMiniPerformer(400, row2 - 8, 0.55)
-    rule('performer on ball = 2x pt', row2)
-
-    local row3 = py + 400
-    drawMiniPerformer(400, row3 + 20, 0.55)
-    drawMiniPerformer(400, row3 - 20, 0.55)
-    rule('stacked performers = 2x pt', row3)
-
-    love.graphics.setColor(0.93, 0.93, 0.93, 1)
+    love.graphics.setColor(1, 1, 1, 1)
+    draw.img(RULES.art, W / 2, RULES.y, RULES_W, RULES.h)
     closeBtn:draw()
   end
 
