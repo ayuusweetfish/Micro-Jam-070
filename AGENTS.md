@@ -18,12 +18,21 @@ default font lacks CJK.
   `x=190..1090` and `y=170..606`, and all admitted objects stay on stage.
   Dynamic bodies stay awake so props respond when their support moves.
   The opening setup includes four crates, one double-size crate, two planks,
-  and one trumpet.
+  one trumpet, a bench, an A-frame ladder, and a seesaw.
 - **Drag** — a force-limited MouseJoint pulls at the original grab point. Held
   props keep their collisions and retain their physical velocity on release.
   Angular damping reduces spin on held rectangular props. Held performers use
   a small visual lean and self-right after release.
-- **Trumpet** — one starts on the center plank. A free performer who touches it
+- **Props** — the bench uses the stool art with a seat-and-two-legs compound
+  collider. The A-frame ladder collides as two angled leg bars plus a top
+  platform and can be dragged anywhere by its outline; a performer dropped near
+  its top perches there and counts as riding. The seesaw uses `seesaw-base` as
+  a heavy compound stand that can rotate freely, and `seesaw-plank` as a hinged
+  board balanced on the bolt. Only the base is grabbable (its whole outline
+  works as a handle, including the arch), so dragging it moves the whole
+  seesaw; the hinge is limited to ±30° and a performer on either end tips the
+  board.
+- **Trumpet** — one starts on the top plank. A free performer who touches it
   automatically picks it up and plays. Tired or dizzy performers cannot take it,
   and a performer who becomes tired or dizzy drops it; dragging a performer who
   already holds it keeps the trumpet. A trumpet-playing performer can satisfy a
@@ -66,13 +75,13 @@ default font lacks CJK.
   satisfies it. Generation rejects any wish that would imply (or be implied by)
   an active wish, so no waiting pair is redundant. If five are waiting, the
   next wish replaces the oldest and adds a rotten egg.
-- **Balancing** — balls roll and bounce. A performer can stand on a ball or
-  another performer. The support is braked toward the surface below it and
-  gets a small sway. A horizontal speed above 200 px/s topples the rider and
-  causes dizziness.
+- **Balancing** — balls roll and bounce. A performer can stand on a ball,
+  another performer, or the ladder's top platform. A ball or performer support
+  is braked toward the surface below it and gets a small sway. A horizontal
+  speed above 200 px/s topples the rider and causes dizziness.
 - **Stagehands** — offer props in bubbles for 30 s, including a double-size
-  crate. A prop becomes collidable as soon as its full shape fits on stage
-  without overlapping another body. Releasing a preview early returns it to
+  crate and a bench. A prop becomes collidable as soon as its full shape fits
+  on stage without overlapping another body. Releasing a preview early returns it to
   the stagehand. A performer keeps the outfit index shown in the bubble.
 
 ## Run / build / test

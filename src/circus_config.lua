@@ -68,6 +68,46 @@ return {
     trumpet = { shape = 'rect', w = 52, h = 24, density = 0.35,
       friction = 0.8, restitution = 0.05, linearDamping = 0.3,
       art = 'props/trumpet' },
+    -- The stool art is a seat on two visible legs, so the collider is a seat
+    -- slab plus one bar per leg rather than a solid bounding box.
+    bench = { shape = 'compound', w = 46, h = 60, density = 0.8,
+      friction = 1.1, restitution = 0.05, linearDamping = 0.2,
+      art = 'props/stool',
+      parts = {
+        { x = 0, y = -15.5, w = 42, h = 22.7 },
+        { x = -15.3, y = 12.1, w = 8.3, h = 34.1 },
+        { x = 15.3, y = 12.1, w = 8.3, h = 34.1 },
+      } },
+    -- An A-frame ladder: two angled legs with a small platform at the top.
+    -- It stands on its own but can be picked up by any part of its outline.
+    ladder = { shape = 'compound', w = 112, h = 142, density = 1,
+      friction = 1.1, restitution = 0.05, linearDamping = 0.2,
+      angularDamping = 0.4, art = 'props/ladder', grabBounds = true,
+      parts = {
+        { x = 0, y = -66.7, w = 24, h = 9 },
+        { x = -22.95, y = 0, w = 8, h = 149.2, angle = 0.312 },
+        { x = 22.95, y = 0, w = 8, h = 149.2, angle = -0.312 },
+      } },
+    -- The base is a heavy stand that can rotate freely; the plank is hinged
+    -- at the bolt and its center of mass sits on that bolt so the empty board
+    -- stays level. The bolt/hole art is slightly off the image centre, so the
+    -- joint offsets below align the two drawings when the board is level.
+    seesawbase = { shape = 'compound', w = 120, h = 66, density = 3,
+      friction = 1.1, restitution = 0.05, linearDamping = 0.2,
+      art = 'props/seesaw-base',
+      pivotX = -4, pivotY = -20.9, grabBounds = true,
+      parts = {
+        { x = 0, y = 27.7, w = 112.8, h = 10.6 },
+        { x = 0, y = -20, w = 30, h = 22 },
+        { x = -21.6, y = -3.3, w = 13.2, h = 73.4, angle = 0.628 },
+        { x = 21.6, y = -3.3, w = 13.2, h = 73.4, angle = -0.628 },
+      } },
+    seesawplank = { shape = 'rect', w = 216, h = 32, density = 0.6,
+      friction = 1.1, restitution = 0.05, linearDamping = 0.2,
+      draggable = false, art = 'props/seesaw-plank',
+      anchorX = 5.5, anchorY = 6.5, centerX = 5.5, centerY = 6.5,
+      -- A hard stop keeps the board from flipping over.
+      limit = math.rad(30) },
   },
 
   -- Drag -------------------------------------------------------------------
@@ -140,6 +180,12 @@ return {
       gap = 3,
       jointFrequency = 0.25,
       rideMaxForceGravity = 3,
+      -- A performer dropped near the top of a ladder sticks to it, the same
+      -- way one dropped on a ball starts riding. Reach is in performer radii
+      -- horizontally and in ladder heights vertically.
+      ladderReachX = 1.25,
+      ladderReachY = 0.22,
+      ladderSlip = 1.5,
     },
   },
 
@@ -214,6 +260,7 @@ return {
       { 'plank', 8 },
       { 'crate', 15 },
       { 'bigcrate', 20 },
+      { 'bench', 10 },
     },
   },
 
@@ -334,17 +381,21 @@ return {
     blue = { 0.40, 0.70, 1.00 },
   },
   -- Opening arrangement ----------------------------------------------------
+  -- The seesaw is a composite: the base anchors the joint and the plank is
+  -- dragged separately. Its x is all the special spawner needs.
   openingProps = {
-    { 'crate', 300, FLOOR_Y - 31 },
-    { 'performer', 430, FLOOR_Y - 24 },
-    { 'ball', 640, FLOOR_Y - 28 },
-    { 'performer', 760, FLOOR_Y - 24 },
-    { 'plank', 860, FLOOR_Y - 8 },
-    { 'bigcrate', 1000, FLOOR_Y - 62 },
-    { 'crate', 225, FLOOR_Y - 31 },
-    { 'crate', 367, FLOOR_Y - 31 },
-    { 'crate', 703, FLOOR_Y - 31 },
-    { 'plank', 532, FLOOR_Y - 8 },
-    { 'trumpet', 550, FLOOR_Y - 28 },
+    { 'seesaw', 320, 0 },
+    { 'bench', 470, FLOOR_Y - 30 },
+    { 'ladder', 555, FLOOR_Y - 71 },
+    { 'crate', 660, FLOOR_Y - 31 },
+    { 'crate', 660, FLOOR_Y - 93 },
+    { 'crate', 730, FLOOR_Y - 31 },
+    { 'crate', 730, FLOOR_Y - 93 },
+    { 'ball', 800, FLOOR_Y - 28 },
+    { 'performer', 860, FLOOR_Y - 24 },
+    { 'performer', 915, FLOOR_Y - 24 },
+    { 'bigcrate', 1020, FLOOR_Y - 62 },
+    { 'plank', 1020, FLOOR_Y - 132 },
+    { 'trumpet', 1020, FLOOR_Y - 152 },
   },
 }
