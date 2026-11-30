@@ -36,12 +36,13 @@ local SCOREBOARD = {
   scoreX = 242, scoreY = 112, scoreSize = 42,
 }
 local RULES = {
-  art = 'scoring', h = 580, y = 330,
-  button = 'start', buttonY = 667, buttonScale = 0.9,
+  art = 'scoring', h = 720, y = 360,
+  button = 'start', buttonY = 584, buttonScale = 2 / 3,
 }
 local RESULT = {
-  art = 'result', h = 600, top = 40, slideTime = 0.5,
-  scoreSize = 56, scoreFrac = 283 / 851, buttonY = 678,
+  art = 'result', h = 600, top = 0, slideTime = 0.5,
+  scoreSize = 56, scoreFrac = 283 / 851,
+  button = 'confirm', buttonY = 660, buttonScale = 2 / 3,
 }
 
 -- The guided first show is on by default for each session. Set
@@ -177,12 +178,12 @@ return function ()
     return REQUEST.delayStart + (REQUEST.delayEnd - REQUEST.delayStart) * p
   end
 
-  local confirmLabel = love.graphics.newText(font(34), 'CONFIRM')
-  local confirmBtn = button(draw.enclose(confirmLabel, 240, 70), function ()
+  local confirmBtn = button(draw.get(RESULT.button), function ()
     resetToTitle()
   end)
   confirmBtn.x = W / 2
   confirmBtn.y = RESULT.buttonY
+  confirmBtn.s = RESULT.buttonScale
   confirmBtn.enabled = false
 
   local closeBtn = button(draw.get(RULES.button), function ()

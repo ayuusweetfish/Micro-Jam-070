@@ -13,10 +13,15 @@ return function (drawable, fn)
   local held = false
   local inside = false
 
+  local function contains(x, y)
+    local halfW, halfH = w * s.s / 2, h * s.s / 2
+    return x >= s.x - halfW and x <= s.x + halfW
+      and y >= s.y - halfH and y <= s.y + halfH
+  end
+
   s.press = function (x, y)
     if not s.enabled then return false end
-    if x >= s.x - w/2 and x <= s.x + w/2 and
-       y >= s.y - h/2 and y <= s.y + h/2 then
+    if contains(x, y) then
       held = true
       inside = true
       return true
@@ -27,9 +32,7 @@ return function (drawable, fn)
 
   s.move = function (x, y)
     if not held then return false end
-    inside =
-      x >= s.x - w/2 and x <= s.x + w/2 and
-      y >= s.y - h/2 and y <= s.y + h/2
+    inside = contains(x, y)
     return true
   end
 
