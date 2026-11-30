@@ -52,6 +52,9 @@ return {
   kinds = {
     performer = { shape = 'circle', r = 24, density = 0.7,
       friction = 0.6, restitution = 0.05, linearDamping = 0.4 },
+    -- The strongman counts as a performer, but his body is much wider/heavier.
+    strongman = { shape = 'circle', r = 35, density = 1.1,
+      friction = 0.6, restitution = 0.05, linearDamping = 0.4 },
     plank = { shape = 'rect', w = 132, h = 16, density = 0.4,
       friction = 1.1, restitution = 0.05, linearDamping = 0.2,
       art = 'props/plank' },
@@ -151,6 +154,26 @@ return {
       trumpet = {
         art = 'props/trumpet-performer-%d',
         anchorX = 0.734,
+      },
+    },
+    -- The strongman is a performer with one fixed look, so he has no outfit
+    -- color. His poses share a single scale derived from the standing art.
+    strongman = {
+      art = {
+        height = 111,
+        poses = {
+          ord = 'props/strongman-ord',
+          dragUpper = 'props/strongman-drag',
+          dragLower = 'props/strongman-drag',
+          perform = 'props/strongman-perform',
+          tired1 = 'props/strongman-tied',
+          tired2 = 'props/strongman-tied',
+          dizzy = 'props/strongman-tied',
+        },
+        trumpet = {
+          art = 'props/trumpet-strongman',
+          anchorX = 0.82,
+        },
       },
     },
     balance = {
@@ -258,6 +281,7 @@ return {
     },
     propWeights = {
       { 'performer', 30 },
+      { 'strongman', 10 },
       { 'ball', 9 },
       { 'plank', 8 },
       { 'crate', 15 },
@@ -391,15 +415,15 @@ return {
   -- dragged separately. Its x is all the special spawner needs.
   openingProps = {
     { 'seesaw', 320, 0 },
-    { 'bench', 470, FLOOR_Y - 30 },
-    { 'ladder', 555, FLOOR_Y - 71 },
+    { 'bench', 480, FLOOR_Y - 30 },
+    { 'ladder', 565, FLOOR_Y - 71 },
     { 'crate', 660, FLOOR_Y - 31 },
     { 'crate', 660, FLOOR_Y - 93 },
     { 'crate', 730, FLOOR_Y - 31 },
     { 'crate', 730, FLOOR_Y - 93 },
-    { 'ball', 800, FLOOR_Y - 28 },
-    { 'performer', 860, FLOOR_Y - 24 },
-    { 'performer', 915, FLOOR_Y - 24 },
+    { 'ball', 795, FLOOR_Y - 28 },
+    { 'performer', 850, FLOOR_Y - 24 },
+    { 'strongman', 915, FLOOR_Y - 35 },
     { 'bigcrate', 1020, FLOOR_Y - 62 },
     { 'plank', 1020, FLOOR_Y - 132 },
     { 'trumpet', 1020, FLOOR_Y - 153.5 },
