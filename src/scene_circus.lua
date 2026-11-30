@@ -2159,14 +2159,6 @@ return function ()
     if state ~= 'title' then drawHUD() end
     drawFloats()
 
-    if state ~= 'title' then
-      love.graphics.setFont(font(14))
-      love.graphics.setColor(0.55, 0.55, 0.57, 0.8)
-      love.graphics.printf(
-        'DRAG TO ARRANGE  |  EVERYTHING ON STAGE STAYS',
-        0, 703, W, 'center')
-    end
-
     -- The cover sits above the show and is framed out once it slides away.
     if coverVisible() then
       drawCover()
