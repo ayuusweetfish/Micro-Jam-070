@@ -543,17 +543,27 @@ return function ()
   end
 
   local function requestImplies(a, b)
+    local base
     if b.kind == 'color' then
-      return a.colorIndex ~= nil and a.colorIndex == b.colorIndex
+      base = a.colorIndex ~= nil and a.colorIndex == b.colorIndex
+    elseif a.kind == 'color' then
+      base = false
+    elseif not kindImplies(a.kind, b.kind) then
+      base = false
+    elseif b.colorIndex == nil then
+      base = true
+    else
+      base = a.colorIndex == b.colorIndex
     end
-    if a.kind == 'color' then return false end
-    if not kindImplies(a.kind, b.kind) then return false end
-    if b.colorIndex == nil then return true end
-    return a.colorIndex == b.colorIndex
+    if not base then return false end
+    if b.alsoTrumpet and not a.alsoTrumpet then return false end
+    return true
   end
 
-  local function wishConflicts(kind, colorIndex, ignore)
-    local candidate = { kind = kind, colorIndex = colorIndex }
+  local function wishConflicts(kind, colorIndex, alsoTrumpet, ignore)
+    local candidate = {
+      kind = kind, colorIndex = colorIndex, alsoTrumpet = alsoTrumpet,
+    }
     for i = 1, #requests do
       local other = requests[i]
       if other ~= ignore
@@ -571,26 +581,30 @@ return function ()
       if kind == 'color' or love.math.random() < REQUEST.colorChance then
         colorIndex = randomRequestColor(ignore)
       end
-      if not wishConflicts(kind, colorIndex, ignore) then
-        return kind, colorIndex
+      local alsoTrumpet = love.math.random() < REQUEST.trumpetChance
+      if not wishConflicts(kind, colorIndex, alsoTrumpet, ignore) then
+        return kind, colorIndex, alsoTrumpet
       end
     end
     return nil
   end
 
   local function newAudienceRequest(slot, ignore)
-    local kind, colorIndex = rollAudienceWish(ignore)
+    local kind, colorIndex, alsoTrumpet = rollAudienceWish(ignore)
     if kind == nil then return nil end
     requestSerial = requestSerial + 1
     return {
-      kind = kind, colorIndex = colorIndex, slot = slot, serial = requestSerial,
+      kind = kind, colorIndex = colorIndex, alsoTrumpet = alsoTrumpet,
+      slot = slot, serial = requestSerial,
       age = 0, leaving = false, leaveTimer = 0,
     }
   end
 
   local function printAudienceWish(r)
-    print(string.format('[circus] audience wish %d at %.1fs: %s%s',
-      r.serial, now, r.kind, r.colorIndex and (' color=' .. r.colorIndex) or ''))
+    print(string.format('[circus] audience wish %d at %.1fs: %s%s%s',
+      r.serial, now, r.kind,
+      r.colorIndex and (' color=' .. r.colorIndex) or '',
+      r.alsoTrumpet and ' trumpet' or ''))
   end
 
   local function anyColor(set)
@@ -600,30 +614,32 @@ return function ()
 
   local function wishMet(r, stats)
     local color = r.colorIndex
+    local function ok(set)
+      if color then return set[color] == true end
+      return anyColor(set)
+    end
+
     if r.kind == 'color' then
-      return color ~= nil and stats.colors[color] == true
+      return r.colorIndex ~= nil
+        and ok(r.alsoTrumpet and stats.trumpetColors or stats.colors)
     elseif r.kind == 'ball' then
-      if color then return stats.ballColors[color] == true end
-      return anyColor(stats.ballColors)
+      return ok(r.alsoTrumpet and stats.ballTrumpetColors or stats.ballColors)
     elseif r.kind == 'high' then
-      if color then return stats.highColors[color] == true end
-      return anyColor(stats.highColors)
+      return ok(r.alsoTrumpet and stats.highTrumpetColors or stats.highColors)
     elseif r.kind == 'higher' then
-      if color then return stats.higherColors[color] == true end
-      return anyColor(stats.higherColors)
-    elseif r.kind == 'trumpet' then
-      if color then return stats.trumpetColors[color] == true end
-      return anyColor(stats.trumpetColors)
+      return ok(r.alsoTrumpet and stats.higherTrumpetColors or stats.higherColors)
     elseif r.kind == 'duo' then
       if stats.count < 2 then return false end
-      if color then return stats.colors[color] == true end
+      if color then
+        local set = r.alsoTrumpet and stats.trumpetColors or stats.colors
+        return set[color] == true
+      end
+      if r.alsoTrumpet then return anyColor(stats.trumpetColors) end
       return true
     elseif r.kind == 'stack2' then
-      if color then return stats.stack2Colors[color] == true end
-      return anyColor(stats.stack2Colors)
+      return ok(r.alsoTrumpet and stats.stack2TrumpetColors or stats.stack2Colors)
     elseif r.kind == 'stack3' then
-      if color then return stats.stack3Colors[color] == true end
-      return anyColor(stats.stack3Colors)
+      return ok(r.alsoTrumpet and stats.stack3TrumpetColors or stats.stack3Colors)
     end
     return false
   end
@@ -853,23 +869,36 @@ return function ()
       count = #performed, colors = {},
       ballColors = {}, stack2Colors = {}, stack3Colors = {},
       highColors = {}, higherColors = {}, trumpetColors = {},
+      ballTrumpetColors = {}, stack2TrumpetColors = {}, stack3TrumpetColors = {},
+      highTrumpetColors = {}, higherTrumpetColors = {},
     }
     for i = 1, #performed do
       local p = performed[i]
       local depth = performerStackDepth(p)
       local height = FLOOR_Y - (p.y + p.r)
-      stats.colors[p.outfitIndex] = true
-      if p.trumpet then stats.trumpetColors[p.outfitIndex] = true end
+      local color = p.outfitIndex
+      local trumpet = p.trumpet ~= nil
+      stats.colors[color] = true
+      if trumpet then stats.trumpetColors[color] = true end
       if p.riding and p.riding.kind == 'ball' then
-        stats.ballColors[p.outfitIndex] = true
+        stats.ballColors[color] = true
+        if trumpet then stats.ballTrumpetColors[color] = true end
       end
-      if depth >= 2 then stats.stack2Colors[p.outfitIndex] = true end
-      if depth >= 3 then stats.stack3Colors[p.outfitIndex] = true end
+      if depth >= 2 then
+        stats.stack2Colors[color] = true
+        if trumpet then stats.stack2TrumpetColors[color] = true end
+      end
+      if depth >= 3 then
+        stats.stack3Colors[color] = true
+        if trumpet then stats.stack3TrumpetColors[color] = true end
+      end
       if height >= REQUEST.highHeight then
-        stats.highColors[p.outfitIndex] = true
+        stats.highColors[color] = true
+        if trumpet then stats.highTrumpetColors[color] = true end
       end
       if height >= REQUEST.higherHeight then
-        stats.higherColors[p.outfitIndex] = true
+        stats.higherColors[color] = true
+        if trumpet then stats.higherTrumpetColors[color] = true end
       end
     end
     checkRequests(stats)
@@ -1991,9 +2020,6 @@ return function ()
       love.graphics.line(-19, 9, -19, -3)
       love.graphics.line(-19, -3, -24, 3)
       love.graphics.line(-19, -3, -14, 3)
-    elseif r.kind == 'trumpet' then
-      drawMiniPerformer(-8, 8, 0.50, accent)
-      drawMiniTrumpet(12, -13, 0.58, -0.08)
     elseif r.kind == 'duo' then
       drawMiniPerformer(-12, 8, 0.46, accent)
       drawMiniPerformer(12, 8, 0.46, REQUEST.blackOutfit)
@@ -2004,6 +2030,10 @@ return function ()
       drawMiniPerformer(0, 16, 0.34, REQUEST.blackOutfit)
       drawMiniPerformer(0, 0, 0.34, REQUEST.blackOutfit)
       drawMiniPerformer(0, -16, 0.34, accent)
+    end
+
+    if r.alsoTrumpet then
+      drawMiniTrumpet(27, 18, 0.34, -0.12)
     end
 
     love.graphics.pop()

@@ -23,7 +23,8 @@ simulation runs at a fixed **240 Hz**.
   a small visual lean and self-right after release.
 - **Trumpet** — one starts on the center plank. A free performer who touches it
   automatically picks it up and plays; grabbing that performer drops it back
-  onto the stage. A trumpet-playing performer can satisfy the trumpet wish.
+  onto the stage. A trumpet-playing performer can satisfy a wish's trumpet
+  component.
 - **Performers** — scoring causes fatigue equal to 1.2× the current spotlight
   spawn interval (so fatigue shortens as the show speeds up). A closing speed
   of at least 720 px/s along the normal at a collision point causes 8 s of
@@ -44,15 +45,16 @@ simulation runs at a fixed **240 Hz**.
   the interval shrinks to 10 s over 120 s. Wishes appear in one of five
   thought-bubble slots on the apron below the stage. The weighted pool is a
   specific outfit color (0.5), a performer on a ball (0.5), a performer at
-  big-crate height (0.5), a performer at double big-crate height (0.1), a
-  trumpet performance (0.5), two performers at once (0.5), a two-performer
-  stack (0.25), or a three-performer stack (0.1). Every non-color wish has a
-  25% chance to also require a specific outfit color. Wish actors are drawn
-  black unless a color is required, in which case the requested actor is
-  tinted that color. A wish pops when a spotlight score satisfies it. Generation
-  rejects any wish that would imply (or be implied by) an active wish, so no
-  waiting pair is redundant. If five are waiting, the next wish replaces the
-  oldest and adds a rotten egg.
+  big-crate height (0.5), a performer at double big-crate height (0.1), two
+  performers at once (0.5), a two-performer stack (0.25), or a three-performer
+  stack (0.1). Every non-color wish has a 25% chance to also require a specific
+  outfit color, and every wish has a 1/8 chance to also require playing the
+  trumpet. Wish actors are drawn black unless a color is required, in which
+  case the requested actor is tinted that color; a small trumpet badge marks
+  the composable trumpet requirement. A wish pops when a spotlight score
+  satisfies it. Generation rejects any wish that would imply (or be implied by)
+  an active wish, so no waiting pair is redundant. If five are waiting, the
+  next wish replaces the oldest and adds a rotten egg.
 - **Balancing** — balls roll and bounce. A performer can stand on a ball or
   another performer. The support is braked toward the surface below it and
   gets a small sway. A horizontal speed above 200 px/s topples the rider and
