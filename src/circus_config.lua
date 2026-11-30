@@ -79,10 +79,10 @@ return {
         { x = 15.3, y = 12.1, w = 8.3, h = 34.1 },
       } },
     -- An A-frame ladder: two angled legs with a small platform at the top.
-    -- It is part of the set, so it stays upright for performers to perch on.
+    -- It stands on its own but can be picked up by any part of its outline.
     ladder = { shape = 'compound', w = 112, h = 142, density = 1,
       friction = 1.1, restitution = 0.05, linearDamping = 0.2,
-      static = true, art = 'props/ladder',
+      angularDamping = 0.4, art = 'props/ladder', grabBounds = true,
       parts = {
         { x = 0, y = -66.7, w = 24, h = 9 },
         { x = -22.95, y = 0, w = 8, h = 149.2, angle = 0.312 },
