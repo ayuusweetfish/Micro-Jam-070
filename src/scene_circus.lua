@@ -26,6 +26,7 @@ local HINT = SPOT.hint
 local REQUEST = CFG.request
 local EGG_MAX = CFG.eggs.max
 local BG = CFG.background
+local COVER = BG.cover
 local TRUMPET = CFG.trumpet
 
 -- The guided first show is on by default for each session.
@@ -72,10 +73,7 @@ return function ()
   local ART_SX = W / STAGEHAND.art.canvas
   local ART_SY = H * BG.stretchY / STAGEHAND.art.canvasH
   local BG_H = H * BG.stretchY
-  local INTRO_FIT = BG.introFit
-  local INTRO_SCALE = (INTRO_FIT.floor - INTRO_FIT.top)
-    / (INTRO_FIT.artBottom - INTRO_FIT.artTop)
-  local INTRO_OFFSET = INTRO_FIT.top - INTRO_FIT.artTop * INTRO_SCALE
+  local COVER_SCALE = W / 1920
   local STAFF_W = STAGEHAND.art.width * ART_SX
   local STAFF_H = STAGEHAND.art.height * ART_SY
   local PERFORMER_ART_H = PERFORMER_ART.height
@@ -94,8 +92,6 @@ return function ()
   local eggShake = 0
   local titleRise = 2
   local overTimer = 0
-  local bgIndex = 1
-  local bgTimer = 0
 
   local objects = {}
   local floats = {}
@@ -117,15 +113,6 @@ return function ()
 
   local function rampProgress(duration)
     return clamp(showTime / duration, 0, 1)
-  end
-
-  local function updateBackground(dt)
-    if bgIndex >= #BG.sequence then return end
-    bgTimer = bgTimer + dt
-    if bgTimer >= BG.step then
-      bgIndex = bgIndex + 1
-      bgTimer = 0
-    end
   end
 
   local function spotFrequencyMultiplier()
@@ -981,18 +968,12 @@ return function ()
     eggShake = 0
     titleRise = 2
     overTimer = 0
-    bgIndex = 1
-    bgTimer = 0
     confirmBtn.enabled = false
     closeBtn.enabled = false
   end
 
   local function startGame()
     clearObjects()
-    if state == 'title' then
-      bgIndex = 2
-      bgTimer = 0
-    end
     state = 'playing'
     score = 0
     eggs = 0
@@ -1442,17 +1423,53 @@ return function ()
   ---------------------------------------------------------------------------
   -- Drawing
 
+  local function coverProgress()
+    if state == 'title' then return 0 end
+    return math.min(1, titleRise / COVER.slideTime)
+  end
+
+  local function coverVisible()
+    return coverProgress() < 1
+  end
+
+  local function drawCoverArt(name, x, y, ax, ay)
+    local iw = draw.get(name):getDimensions()
+    draw.img(name, x, y, iw * COVER_SCALE, nil, ax, ay)
+  end
+
+  local function drawCover()
+    local p = coverProgress()
+    if p >= 1 then return end
+    local e = (p < 0.5 and p ^ 3 * 4 or 1 - (1 - p) ^ 3 * 4)
+    local slide = H * e
+    love.graphics.setColor(1, 1, 1, 1)
+    drawCoverArt(COVER.title, W / 2, H * COVER.titleY - slide)
+    drawCoverArt(COVER.juggler, W * COVER.jugglerX, H / 2 + slide)
+    draw.img('frame', W / 2, BG_H / 2, W, BG_H)
+    drawCoverArt(COVER.signature, W * COVER.signatureX,
+      H * COVER.signatureY + slide, 1, 1)
+  end
+
+  local function drawFrame()
+    draw.img('frame', W / 2, BG_H / 2, W, BG_H)
+  end
+
   local function drawBackground()
     love.graphics.clear(0.045, 0.045, 0.05)
     love.graphics.setColor(1, 1, 1, 1)
-    draw.img('bg', W / 2, BG_H / 2, W, BG_H)
-    -- The intro art is a transparent curtain overlay, not a backdrop.
-    if bgIndex < #BG.sequence then
-      local h = BG_H * INTRO_SCALE
-      local top = INTRO_OFFSET * ART_SY
-      draw.img(BG.sequence[bgIndex], W / 2, top + h / 2, W, h)
+    if state == 'title' then
+      draw.img(COVER.bg, W / 2, BG_H / 2, W, BG_H)
+    else
+      draw.img('bg', W / 2, BG_H / 2, W, BG_H)
+      -- Fade the cover background into the show as the cover slides away.
+      local p = coverProgress()
+      if p < 1 then
+        love.graphics.setColor(1, 1, 1, 1 - p)
+        draw.img(COVER.bg, W / 2, BG_H / 2, W, BG_H)
+        love.graphics.setColor(1, 1, 1, 1)
+      end
     end
-    draw.img('frame', W / 2, BG_H / 2, W, BG_H)
+    if not coverVisible() then drawFrame() end
   end
 
   -- Pick the drawing that matches what the performer is doing right now.
@@ -1803,36 +1820,6 @@ return function ()
     end
   end
 
-  local function drawTitle()
-    if state ~= 'title' and titleRise >= 1.0 then return end
-
-    if state == 'title' then
-      love.graphics.setColor(0, 0, 0, 0.55)
-      love.graphics.rectangle('fill', 0, 0, W, H)
-    end
-
-    local y
-    if state == 'title' then
-      y = H * 0.30
-    else
-      local p = math.min(1, titleRise / 0.9)
-      local e = 1 - (1 - p) ^ 3
-      y = H * 0.30 + (-300 - H * 0.30) * e
-    end
-
-    local f = font(150)
-    local label = 'What a Circus!'
-    local tw = f:getWidth(label)
-    love.graphics.setFont(f)
-    love.graphics.setColor(0.95, 0.95, 0.95, 1)
-    love.graphics.print(label, W / 2 - tw / 2, y)
-
-    if state == 'title' then
-      local blink = 0.55 + 0.45 * math.sin(now * 3)
-      printCentered('CLICK ANYWHERE TO START', 30, W / 2, H * 0.58, C.gold, blink)
-    end
-  end
-
   local function drawFloats()
     for i = 1, #floats do
       local f = floats[i]
@@ -2060,7 +2047,6 @@ return function ()
 
   s.press = function (x, y)
     if state == 'title' then
-      startGame()
       return
     end
     if state == 'over' then
@@ -2126,6 +2112,10 @@ return function ()
   end
 
   s.release = function (x, y)
+    if state == 'title' then
+      startGame()
+      return
+    end
     if state == 'over' then
       confirmBtn.release(x, y)
       return
@@ -2146,7 +2136,6 @@ return function ()
     now = now + STEP
     eggShake = math.max(0, eggShake - STEP * CFG.eggs.shakeRecovery)
     updateFloats(STEP)
-    if state ~= 'title' then updateBackground(STEP) end
 
     if state == 'playing' then
       updatePlaying(STEP)
@@ -2167,7 +2156,6 @@ return function ()
     for i = 1, #stagehands do drawStagehand(stagehands[i]) end
     drawRequestBubbles()
     if tutorial then drawTutorialHand() end
-    drawTitle()
     if state ~= 'title' then drawHUD() end
     drawFloats()
 
@@ -2177,6 +2165,11 @@ return function ()
       love.graphics.printf(
         'DRAG TO ARRANGE  |  EVERYTHING ON STAGE STAYS',
         0, 703, W, 'center')
+    end
+
+    -- The cover sits above the show and is framed out once it slides away.
+    if coverVisible() then
+      drawCover()
     end
 
     if state == 'over' then drawOver() end

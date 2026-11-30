@@ -12,19 +12,23 @@ return {
   gravity = 9.81 * 64,
 
   -- Backgrounds ------------------------------------------------------------
-  -- The intro frames are transparent curtain overlays drawn over 'bg', one per
-  -- beat: title, two curtain-opening beats, then the bare show background.
   -- The 1920x1080 art is stretched vertically (top-anchored) so the tent floor
   -- meets the physics floor and the audience sits behind the wish bubbles.
   background = {
-    sequence = { 'bg-intro-1', 'bg-intro-2', 'bg-intro-3', 'bg' },
-    step = 0.6,
     stretchY = 1.18,
-    -- The curtain art hangs lower than the tent floor. Fit its top and hem
-    -- between the tent top and floor so the opening sequence lines up.
-    introFit = {
-      artTop = 83, artBottom = 907,
-      top = 50, floor = 770,
+    -- Start-screen cover art, laid out against the 1920x1080 design board.
+    -- 'bg' and 'frame' keep the vertical stretch above; the cover pieces use
+    -- the screen's 16:9 scale and slide away when the show starts.
+    cover = {
+      bg = 'bg-dark',
+      title = 'cover-fg-title',
+      juggler = 'cover-fg-juggler',
+      signature = 'cover-fg-signature',
+      titleY = 426 / 1080,
+      jugglerX = 1020 / 1920,
+      signatureX = 1865 / 1920,
+      signatureY = 1010 / 1080,
+      slideTime = 0.75,
     },
   },
 
