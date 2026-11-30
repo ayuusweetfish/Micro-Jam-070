@@ -972,6 +972,16 @@ return function ()
     closeBtn.enabled = false
   end
 
+  local function enterTutorialStaff()
+    stagehands[1] = {
+      side = 'left', age = 0, life = math.huge,
+      prop = 'performer', carrying = false, leaving = false,
+      leaveTimer = 0, tutorial = true,
+      propObj = newObject('performer', 0, 0),
+    }
+    print('[circus] tutorial stagehand enters')
+  end
+
   -- Only a start from the title screen plays the cover slide; finishing the
   -- tutorial leaves the stage uncovered.
   local function startGame(showCover)
@@ -997,13 +1007,7 @@ return function ()
     closeBtn.enabled = false
 
     if not tutorialSeen then
-      tutorial = { phase = 'offer', t = 0 }
-      stagehands[1] = {
-        side = 'left', age = 0, life = math.huge,
-        prop = 'performer', carrying = false, leaving = false,
-        leaveTimer = 0, tutorial = true,
-        propObj = newObject('performer', 0, 0),
-      }
+      tutorial = { phase = 'wait', t = 0 }
       print('[circus] tutorial start')
       return
     end
@@ -1369,6 +1373,14 @@ return function ()
   end
 
   local function updateTutorial(dt)
+    if tutorial.phase == 'wait' then
+      tutorial.t = tutorial.t + dt
+      if tutorial.t < TUTORIAL.startDelay then return end
+      tutorial.phase = 'offer'
+      tutorial.t = 0
+      enterTutorialStaff()
+    end
+
     updateStagehands(dt, false)
 
     if tutorial.phase == 'offer' then
@@ -1515,7 +1527,7 @@ return function ()
     love.graphics.stencil(shape, 'replace', 1)
     love.graphics.setStencilTest('greater', 0)
     love.graphics.setColor(1, 1, 1, alpha)
-    draw.img('bg', W / 2, BG_H / 2, W, BG_H)
+    draw.img(BG.bright, W / 2, BG_H / 2, W, BG_H)
     love.graphics.setStencilTest()
     love.graphics.setColor(1, 1, 1, 1)
   end
@@ -1545,7 +1557,17 @@ return function ()
   local function drawBackground()
     love.graphics.clear(0.045, 0.045, 0.05)
     love.graphics.setColor(1, 1, 1, 1)
-    draw.img(BG.dark, W / 2, BG_H / 2, W, BG_H)
+    local p = coverProgress()
+    if p >= 1 then
+      draw.img(BG.dark, W / 2, BG_H / 2, W, BG_H)
+    else
+      draw.img(BG.bright, W / 2, BG_H / 2, W, BG_H)
+      if p > 0 then
+        love.graphics.setColor(1, 1, 1, p)
+        draw.img(BG.dark, W / 2, BG_H / 2, W, BG_H)
+        love.graphics.setColor(1, 1, 1, 1)
+      end
+    end
     drawSpotBackdrops()
     if not coverVisible() then drawFrame() end
   end

@@ -6,13 +6,14 @@ simulation runs at a fixed **240 Hz**.
 
 ## Circus prototype
 
-`src/scene_circus.lua` is the active game. Flow: title → playing → game over
-(five rotten eggs). UI text is English because the default font lacks CJK.
+`src/scene_circus.lua` is the active game. Flow: bright title → playing on a
+dark stage → game over (five rotten eggs). UI text is English because the
+default font lacks CJK.
 
-- **Tutorial** — on by default, the first show is a guided empty stage: drag
-  the lone performer in from the stagehand bubble, then release them in the low
-  spotlight. Impacts never make a performer dizzy during it. Restarts in the
-  same session skip it.
+- **Tutorial** — on by default, the first show is a guided empty stage. The
+  stagehand enters after a one-second beat; drag the lone performer in from the
+  bubble, then release them in the low spotlight. Impacts never make a performer
+  dizzy during it. Restarts in the same session skip it.
 - **Stage** — Box2D uses meter 64 and gravity `9.81*64`. Walls span
   `x=190..1090` and `y=170..606`, and all admitted objects stay on stage.
   Dynamic bodies stay awake so props respond when their support moves.

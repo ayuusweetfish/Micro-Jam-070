@@ -16,10 +16,12 @@ return {
   -- meets the physics floor and the audience sits behind the wish bubbles.
   background = {
     stretchY = 1.18,
+    bright = 'bg',
     dark = 'bg-dark',
-    -- The dark backdrop and frame keep the vertical stretch above; cover
-    -- pieces are laid out on the 1920x1080 design board at the screen's 16:9
-    -- scale and slide away when the show starts.
+    -- The backdrop and frame keep the vertical stretch above. The title uses
+    -- the bright art and the show fades to the dark one; cover pieces are laid
+    -- out on the 1920x1080 design board at the screen's 16:9 scale and slide
+    -- away when the show starts.
     cover = {
       title = 'cover-fg-title',
       juggler = 'cover-fg-juggler',
@@ -187,6 +189,7 @@ return {
 
   -- Tutorial ---------------------------------------------------------------
   tutorial = {
+    startDelay = 1,
     wait = 2,
     warn = 5,
     freezeAt = 3,
