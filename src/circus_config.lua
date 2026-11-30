@@ -9,14 +9,22 @@ return {
   stage = { x = 32, y = 86, w = 1216, h = 614 },
   floorY = FLOOR_Y,
   play = { x1 = 190, y1 = 170, x2 = 1090, y2 = 640 },
-  hudH = 84,
   gravity = 9.81 * 64,
 
   -- Backgrounds ------------------------------------------------------------
   -- One image per beat: title, two curtain-opening beats, then the show.
+  -- The 1920x1080 art is stretched vertically (top-anchored) so the tent floor
+  -- meets the physics floor and the audience sits behind the wish bubbles.
   background = {
     sequence = { 'bg-intro-1', 'bg-intro-2', 'bg-intro-3', 'bg' },
     step = 0.6,
+    stretchY = 1.18,
+    -- The curtain art hangs lower than the tent floor. Fit its top and hem
+    -- between the tent top and floor so the opening sequence lines up.
+    introFit = {
+      artTop = 83, artBottom = 907,
+      top = 50, floor = 770,
+    },
   },
 
   -- Physics ----------------------------------------------------------------
@@ -29,15 +37,19 @@ return {
   kinds = {
     performer = { shape = 'circle', r = 24, density = 0.7,
       friction = 0.6, restitution = 0.05, linearDamping = 0.4 },
+    plank = { shape = 'rect', w = 132, h = 16, density = 0.4,
+      friction = 1.1, restitution = 0.05, linearDamping = 0.2,
+      art = 'props/plank' },
+    crate = { shape = 'rect', w = 62, h = 62, density = 0.8,
+      friction = 1.1, restitution = 0.05, linearDamping = 0.2,
+      art = 'props/crate' },
+    -- Both crate sizes share one drawing so the big box reads as a crate.
+    bigcrate = { shape = 'rect', w = 124, h = BIG_CRATE_H, density = 0.8,
+      friction = 1.1, restitution = 0.05, linearDamping = 0.2,
+      art = 'props/crate' },
     ball = { shape = 'circle', r = 28, density = 0.9,
       friction = 0.18, restitution = 0.82, linearDamping = 0.9,
-      angularDamping = 0.9 },
-    plank = { shape = 'rect', w = 132, h = 16, density = 0.4,
-      friction = 1.1, restitution = 0.05, linearDamping = 0.2 },
-    crate = { shape = 'rect', w = 62, h = 62, density = 0.8,
-      friction = 1.1, restitution = 0.05, linearDamping = 0.2 },
-    bigcrate = { shape = 'rect', w = 124, h = BIG_CRATE_H, density = 0.8,
-      friction = 1.1, restitution = 0.05, linearDamping = 0.2 },
+      angularDamping = 0.9, art = 'props/ball' },
     trumpet = { shape = 'rect', w = 52, h = 24, density = 0.35,
       friction = 0.8, restitution = 0.05, linearDamping = 0.3 },
   },
@@ -58,6 +70,22 @@ return {
     fatigueIntervalMultiplier = 1.2,
     dizzyTime = 8,
     dizzyImpactSpeed = 720,
+    -- Poses share one scale so the drawings keep their relative sizes.
+    art = {
+      -- On-screen height of the standing drawing. Deriving the scale from the
+      -- image keeps the actor the same size when the artwork is replaced.
+      height = 72,
+      performTime = 1.2,
+      poses = {
+        ord = 'props/performer-ord',
+        dragUpper = 'props/performer-drag-1',
+        dragLower = 'props/performer-drag-2',
+        perform = 'props/performer-perform',
+        tired1 = 'props/performer-tired-1',
+        tired2 = 'props/performer-tired-2',
+        dizzy = 'props/performer-dizzy',
+      },
+    },
     balance = {
       speedLimit = 200,
       braking = 8,
@@ -117,6 +145,7 @@ return {
     -- sprite is anchored by its bottom-right corner; the left one mirrors it.
     art = {
       canvas = 1920,
+      canvasH = 1080,
       width = 360,
       height = 600,
       rightX = 1876,
