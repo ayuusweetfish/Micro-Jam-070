@@ -33,7 +33,7 @@ local TRUMPET = CFG.trumpet
 -- UI art layout ------------------------------------------------------------
 local SCOREBOARD = {
   art = 'scoreboard', x = 0, y = 0,
-  scoreX = 242, scoreY = 112, scoreSize = 42,
+  scoreX = 242, scoreY = 109, scoreSize = 42,
 }
 local RULES = {
   art = 'scoring', h = 720, y = 360,
@@ -42,7 +42,7 @@ local RULES = {
 local RESULT = {
   art = 'result', h = 600, top = 0, slideTime = 0.5,
   scoreSize = 56, scoreFrac = 283 / 851,
-  button = 'confirm', buttonY = 660, buttonScale = 2 / 3,
+  button = 'confirm', buttonY = 640, buttonScale = 2 / 3,
 }
 
 -- The guided first show is on by default for each session. Set
