@@ -2011,7 +2011,6 @@ return function ()
     love.graphics.rectangle('line', px, py, pw, ph)
 
     printCentered('HOW TO SCORE', 44, W / 2, py + 56, C.gold)
-    printCentered('PUT PERFORMERS IN THE SPOTLIGHT', 16, W / 2, py + 100, C.gray, 0.9)
 
     local function rule(text, rowY)
       love.graphics.setFont(font(26))
@@ -2019,19 +2018,29 @@ return function ()
       love.graphics.print(text, 500, rowY - font(26):getHeight() / 2)
     end
 
-    local row1 = py + 180
+    local row1 = py + 160
+    -- A small spot picks out the base scoring icon.
+    local sx, sy = 400, row1 + 17
+    love.graphics.setColor(SPOT.filter[1], SPOT.filter[2], SPOT.filter[3], 0.12)
+    love.graphics.polygon('fill', sx - 14, sy - 78, sx + 14, sy - 78,
+      sx + 46, sy, sx - 46, sy)
+    love.graphics.setColor(SPOT.filter[1], SPOT.filter[2], SPOT.filter[3], 0.30)
+    love.graphics.ellipse('fill', sx, sy, 46, 13)
+    love.graphics.setColor(SPOT.light[1], SPOT.light[2], SPOT.light[3], 0.85)
+    love.graphics.setLineWidth(2)
+    love.graphics.ellipse('line', sx, sy, 46, 13)
     drawMiniPerformer(400, row1, 0.7)
-    rule('PERFORMER = 1 PT', row1)
+    rule('performer = 1 pt', row1)
 
-    local row2 = py + 295
+    local row2 = py + 280
     drawMiniBall(400, row2 + 28, 0.55)
     drawMiniPerformer(400, row2 - 8, 0.55)
-    rule('PERFORMER ON BALL = 2X PT', row2)
+    rule('performer on ball = 2x pt', row2)
 
-    local row3 = py + 410
+    local row3 = py + 400
     drawMiniPerformer(400, row3 + 20, 0.55)
     drawMiniPerformer(400, row3 - 20, 0.55)
-    rule('STACKED PERFORMERS = 2X PT', row3)
+    rule('stacked performers = 2x pt', row3)
 
     love.graphics.setColor(0.93, 0.93, 0.93, 1)
     closeBtn:draw()
