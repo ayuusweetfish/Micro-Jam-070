@@ -46,9 +46,9 @@ return function (complete_fn)
     if prio_done then
       local frame = 1 + math.floor(T / 240 * 24) % 16
       draw.img('props/performer-1-dizzy',
-        W * 0.95, H * 0.9, 92 / 1.5)
+        W * 0.95, H * 0.9, 92 / 1.5, nil)
       draw.img(string.format('props/ball', frame),
-        butterfly_x, butterfly_y, 171 / 1.5)
+        butterfly_x, butterfly_y, 171 / 1.5, nil, nil, nil, --[[ r ]] butterfly_x / 80)
     end
   end
 
