@@ -12,9 +12,12 @@ return {
 
   -- Backgrounds ------------------------------------------------------------
   -- One image per beat: title, two curtain-opening beats, then the show.
+  -- The 1920x1080 art is stretched vertically (top-anchored) so the tent floor
+  -- meets the physics floor and the audience sits behind the wish bubbles.
   background = {
     sequence = { 'bg-intro-1', 'bg-intro-2', 'bg-intro-3', 'bg' },
     step = 0.6,
+    stretchY = 1.18,
   },
 
   -- Physics ----------------------------------------------------------------
@@ -112,6 +115,7 @@ return {
     -- sprite is anchored by its bottom-right corner; the left one mirrors it.
     art = {
       canvas = 1920,
+      canvasH = 1080,
       width = 360,
       height = 600,
       rightX = 1876,

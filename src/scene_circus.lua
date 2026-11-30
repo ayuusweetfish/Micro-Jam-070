@@ -68,9 +68,11 @@ return function ()
   local s = {}
   local W, H = W, H
   local font = _G['global_font']
-  local ART_SCALE = W / STAGEHAND.art.canvas
-  local STAFF_W = STAGEHAND.art.width * ART_SCALE
-  local STAFF_H = STAGEHAND.art.height * ART_SCALE
+  local ART_SX = W / STAGEHAND.art.canvas
+  local ART_SY = H * BG.stretchY / STAGEHAND.art.canvasH
+  local BG_H = H * BG.stretchY
+  local STAFF_W = STAGEHAND.art.width * ART_SX
+  local STAFF_H = STAGEHAND.art.height * ART_SY
 
   local resetToTitle
 
@@ -335,15 +337,15 @@ return function ()
     local leaveP = h.leaving and (1 - h.leaveTimer / STAGEHAND.leaveTime) or 0
     local artX = h.side == 'right' and STAGEHAND.art.rightX
       or STAGEHAND.art.canvas - STAGEHAND.art.rightX
-    return artX * ART_SCALE + outDir * leaveP * STAGEHAND.leaveSlide,
-      STAGEHAND.art.bottomY * ART_SCALE, outDir
+    return artX * ART_SX + outDir * leaveP * STAGEHAND.leaveSlide,
+      STAGEHAND.art.bottomY * ART_SY, outDir
   end
 
   -- The speech bubble is baked into the staff-bubble sprite; keep clicks on it.
   local function bubbleCenter(h)
     local x, y = staffPose(h)
-    local offX = STAGEHAND.art.bubbleX * ART_SCALE
-    local offY = STAGEHAND.art.bubbleY * ART_SCALE
+    local offX = STAGEHAND.art.bubbleX * ART_SX
+    local offY = STAGEHAND.art.bubbleY * ART_SY
     if h.side == 'right' then
       return x - STAFF_W + offX, y - STAFF_H + offY
     end
@@ -1270,9 +1272,8 @@ return function ()
   local function drawBackground()
     love.graphics.clear(0.045, 0.045, 0.05)
     love.graphics.setColor(1, 1, 1, 1)
-    draw.img(BG.sequence[bgIndex], W / 2, H / 2, W, H)
-    draw.img('frame', W / 2, H / 2, W, H)
-    draw.img('overlay', W / 2, H / 2, W, H)
+    draw.img(BG.sequence[bgIndex], W / 2, BG_H / 2, W, BG_H)
+    draw.img('frame', W / 2, BG_H / 2, W, BG_H)
   end
 
   local function drawPerformer(o)
