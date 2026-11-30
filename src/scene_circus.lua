@@ -447,7 +447,7 @@ return function ()
   end
 
   local function pickupTrumpet(p, t)
-    if p.trumpet or t.carriedBy then return end
+    if p.trumpet or t.carriedBy or not canPerform(p) then return end
     p.trumpet = t
     t.carriedBy = p
     t.held = true
@@ -469,7 +469,8 @@ return function ()
             if contact:isTouching() then
               local fa, fb = contact:getFixtures()
               local other = (fa == t.fixture and fb or fa):getUserData()
-              if other and other.kind == 'performer' and not other.held
+              -- Only a performer who is ready to play may take the trumpet.
+              if other and other.kind == 'performer' and canPerform(other)
                 and not other.trumpet
                 and (not t.pickupCooldown or t.pickupCooldown <= 0) then
                 chosen = other
@@ -1068,6 +1069,8 @@ return function ()
         o.fatigueTime = math.max(0, o.fatigueTime - dt)
         o.dizzyTime = math.max(0, o.dizzyTime - dt)
         o.performTime = math.max(0, o.performTime - dt)
+        -- A tired or dizzy performer drops the trumpet instead of holding it.
+        if o.trumpet and not canPerform(o) then dropTrumpet(o) end
       end
     end
   end
