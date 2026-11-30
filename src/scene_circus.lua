@@ -88,6 +88,15 @@ return function ()
   local TRUMPET_ART = PERFORMER_ART.trumpet
   local TRUMPET_ART_SCALE = PERFORMER_ART_H
     / select(2, draw.get(string.format(TRUMPET_ART.art, 1)):getDimensions())
+  local STRONGMAN_ART = PERFORMER.strongman.art
+  local STRONGMAN_ART_H = STRONGMAN_ART.height
+  local STRONGMAN_ORD_W, STRONGMAN_ORD_H
+    = draw.get(STRONGMAN_ART.poses.ord):getDimensions()
+  local STRONGMAN_ART_SCALE = STRONGMAN_ART_H / STRONGMAN_ORD_H
+  local STRONGMAN_ART_W = STRONGMAN_ORD_W * STRONGMAN_ART_SCALE
+  local STRONGMAN_TRUMPET = STRONGMAN_ART.trumpet
+  local STRONGMAN_TRUMPET_SCALE = STRONGMAN_ART_H
+    / select(2, draw.get(STRONGMAN_TRUMPET.art):getDimensions())
   local EGG_ART_W, EGG_ART_H = draw.get(EGG.art):getDimensions()
   local EGG_DRAW_H = EGG.artHeight
   local EGG_DRAW_W = EGG_ART_W * EGG_DRAW_H / EGG_ART_H
@@ -202,7 +211,7 @@ return function ()
   -- Physics objects
 
   local function makeBody(o, active)
-    local def = KINDS[o.kind]
+    local def = o.def or KINDS[o.kind]
     o.body = love.physics.newBody(world, o.x, o.y, def.static and 'static' or 'dynamic')
     o.body:setActive(active)
     if not def.static then
@@ -276,19 +285,27 @@ return function ()
   end
 
   local function newObject(kind, x, y, outfitIndex)
-    local def = KINDS[kind]
+    -- The strongman shares every performer rule; only his body and artwork
+    -- differ. Keep kind == 'performer' so scoring, riding, and the trumpet
+    -- work without special cases.
+    local strongman = kind == 'strongman'
+    if strongman then kind = 'performer' end
+    local def = strongman and KINDS.strongman or KINDS[kind]
     local o = {
-      kind = kind, x = x, y = y,
+      kind = kind, def = def, strongman = strongman,
+      x = x, y = y,
       shape = def.shape, r = def.r, w = def.w, h = def.h,
       held = false, angle = 0,
       seed = love.math.random() * math.pi * 2,
     }
     if kind == 'performer' then
-      if outfitIndex then
-        o.outfitIndex = outfitIndex
-      else
-        performerCount = performerCount + 1
-        o.outfitIndex = (performerCount - 1) % OUTFIT_COUNT + 1
+      if not strongman then
+        if outfitIndex then
+          o.outfitIndex = outfitIndex
+        else
+          performerCount = performerCount + 1
+          o.outfitIndex = (performerCount - 1) % OUTFIT_COUNT + 1
+        end
       end
       o.fatigueTime = 0
       o.dizzyTime = 0
@@ -1027,7 +1044,9 @@ return function ()
       local p = performed[i]
       local depth = performerStackDepth(p)
       local height = FLOOR_Y - (p.y + p.r)
-      local color = p.outfitIndex
+      -- The strongman has no outfit color. Key 0 keeps him eligible for
+      -- uncolored wishes without matching a specific color request.
+      local color = p.outfitIndex or 0
       local trumpet = p.trumpet ~= nil
       stats.colors[color] = true
       if trumpet then stats.trumpetColors[color] = true end
@@ -1199,6 +1218,17 @@ return function ()
     endDrag()
   end
 
+  -- How far above the support's centre the rider's feet rest. The strongman
+  -- drawing is much taller than his collider, so riders stand on his head
+  -- instead of sinking into his chest.
+  local function rideLift(p, support)
+    if support.strongman then return STRONGMAN_ART_H - support.r end
+    if p.strongman and support.kind == 'performer' then
+      return PERFORMER_ART_H - support.r
+    end
+    return support.r
+  end
+
   local function canMount(p, support)
     local mount = PERFORMER.mount
     if support.kind == 'ladder' then
@@ -1208,6 +1238,15 @@ return function ()
       return dy < 0 and math.abs(dx) <= p.r * mount.ladderReachX
         and distance(p.x, p.y, topX, topY)
           <= p.r + support.h * mount.ladderReachY
+    end
+    -- When the strongman is involved, the visual seat sits on the top of the
+    -- art rather than on the collision circle.
+    if support.strongman or (p.strongman and support.kind == 'performer') then
+      local seatX = support.x
+      local seatY = support.y - rideLift(p, support) - p.r
+      local dx, dy = p.x - seatX, p.y - seatY
+      return dy < p.r and math.abs(dx) <= p.r * mount.dxFactor
+        and distance(p.x, p.y, seatX, seatY) <= p.r + mount.gap
     end
     local dx, dy = p.x - support.x, p.y - support.y
     return dy < 0 and math.abs(dx) <= p.r * mount.dxFactor
@@ -1315,7 +1354,7 @@ return function ()
     if support.kind == 'ladder' then
       return support.body:getWorldPoint(0, -support.h / 2 - p.r)
     end
-    return support.x, support.y - support.r - p.r
+    return support.x, support.y - rideLift(p, support) - p.r
   end
 
   local function updateRideTarget(p, offset)
@@ -1323,10 +1362,13 @@ return function ()
     local x, y
     if support.kind == 'ladder' then
       x, y = offset, -support.h / 2 - p.r
-    else
+    elseif support.kind == 'ball' then
       local span = p.r + support.r
-      -- Keep the seat above the support even as the ball rotates.
+      -- Keep the seat above the ball even as it rotates.
       x, y = offset, -math.sqrt(span * span - offset * offset)
+    else
+      -- Performers (especially the strongman) have a flat, tall seat.
+      x, y = offset, -rideLift(p, support) - p.r
     end
     p.rideJoint:setLinearOffset(support.body:getLocalVector(x, y))
   end
@@ -1387,8 +1429,12 @@ return function ()
       if canSupport and not b.held and b.rider == nil then
         for j = 1, #objects do
           local p = objects[j]
-          if p.kind == 'performer' and canPerform(p)
+          -- A performer dropped towards a support may still be "landing";
+          -- mounting counts as the landing, so it can perch without touching
+          -- the floor first. Real dizziness still prevents it.
+          if p.kind == 'performer' and not p.held and p.dizzyTime == 0
             and p.riding == nil and canMount(p, b) then
+            p.awaitingLanding = false
             p.riding = b
             b.rider = p
             p.rideJoint = love.physics.newMotorJoint(b.body, p.body,
@@ -1460,14 +1506,9 @@ return function ()
       local b = p.riding
       if b then
         local vx = balanceSpeed(p)
-        local seatX, seatY, slip
-        if b.kind == 'ladder' then
-          seatX, seatY = rideSeat(p)
-          slip = p.r * PERFORMER.mount.ladderSlip
-        else
-          seatX, seatY = b.x, b.y - b.r - p.r
-          slip = p.r
-        end
+        local seatX, seatY = rideSeat(p)
+        local slip = b.kind == 'ladder'
+          and p.r * PERFORMER.mount.ladderSlip or p.r
         if p.knockedOff then
           breakRide(p)
         elseif math.abs(vx) > PERFORMER.balance.speedLimit then
@@ -1819,18 +1860,23 @@ return function ()
 
   local function drawPerformer(o)
     local pose = performerPose(o)
+    local artSet = o.strongman and STRONGMAN_ART or PERFORMER_ART
+    local artScale = o.strongman and STRONGMAN_ART_SCALE or PERFORMER_ART_SCALE
     -- While carrying the trumpet, use the combined drawing so the instrument
     -- follows the body instead of being drawn separately.
     local joint = o.trumpet and (pose == 'ord' or pose == 'perform')
     local art, scale, ax, ay
     local outfitIndex = o.outfitIndex or 1
     if joint then
-      art = string.format(TRUMPET_ART.art, outfitIndex)
-      scale = TRUMPET_ART_SCALE
-      ax, ay = TRUMPET_ART.anchorX, 1
+      local trumpet = o.strongman and STRONGMAN_TRUMPET or TRUMPET_ART
+      art = o.strongman and trumpet.art
+        or string.format(trumpet.art, outfitIndex)
+      scale = o.strongman and STRONGMAN_TRUMPET_SCALE or TRUMPET_ART_SCALE
+      ax, ay = trumpet.anchorX, 1
     else
-      art = string.format(PERFORMER_ART.poses[pose], outfitIndex)
-      scale = PERFORMER_ART_SCALE
+      local poseArt = artSet.poses[pose]
+      art = o.strongman and poseArt or string.format(poseArt, outfitIndex)
+      scale = artScale
       ax = 0.5
       ay = (pose == 'dragUpper' or pose == 'dragLower') and 0.5 or 1
     end
@@ -1857,7 +1903,8 @@ return function ()
     love.graphics.pop()
 
     if pose == 'tired1' or pose == 'tired2' then
-      printCentered('TIRED', 14, o.x, o.y - 45, C.blue)
+      local labelY = o.y - (o.strongman and 68 or 45)
+      printCentered('TIRED', 14, o.x, labelY, C.blue)
     end
   end
 
@@ -1995,10 +2042,17 @@ return function ()
     local preview = h.propObj
     local pw, ph, art
     if preview.kind == 'performer' then
-      art = string.format(PERFORMER_ART.poses.ord, preview.outfitIndex or 1)
-      local iw, ih = draw.get(art):getDimensions()
-      ph = PERFORMER_ART.height
-      pw = iw * ph / ih
+      if preview.strongman then
+        art = STRONGMAN_ART.poses.ord
+        local iw, ih = draw.get(art):getDimensions()
+        ph = STRONGMAN_ART_H
+        pw = iw * ph / ih
+      else
+        art = string.format(PERFORMER_ART.poses.ord, preview.outfitIndex or 1)
+        local iw, ih = draw.get(art):getDimensions()
+        ph = PERFORMER_ART_H
+        pw = iw * ph / ih
+      end
     else
       local def = KINDS[preview.kind]
       pw, ph = preview.w, preview.h
@@ -2316,9 +2370,11 @@ return function ()
   -- and feet too; the grab height picks the matching drag pose.
   local function performerHit(o, x, y)
     if o.fixture and o.fixture:testPoint(x, y) then return true end
-    local halfW = o.r * 1.15
+    local artH = o.strongman and STRONGMAN_ART_H or PERFORMER_ART_H
+    local halfW = o.strongman and math.max(o.r * 1.15, STRONGMAN_ART_W / 2)
+      or o.r * 1.15
     return x >= o.x - halfW and x <= o.x + halfW
-      and y >= o.y + o.r - PERFORMER_ART_H and y <= o.y + o.r
+      and y >= o.y + o.r - artH and y <= o.y + o.r
   end
 
   s.press = function (x, y)

@@ -18,7 +18,7 @@ default font lacks CJK.
   `x=190..1090` and `y=170..606`, and all admitted objects stay on stage.
   Dynamic bodies stay awake so props respond when their support moves.
   The opening setup includes four crates, one double-size crate, two planks,
-  one trumpet, a bench, an A-frame ladder, and a seesaw.
+  one trumpet, a bench, an A-frame ladder, a seesaw, and a strongman.
 - **Drag** — a force-limited MouseJoint pulls at the original grab point. Held
   props keep their collisions and retain their physical velocity on release.
   Angular damping reduces spin on held rectangular props. Held performers use
@@ -45,7 +45,14 @@ default font lacks CJK.
   recover independently of this. The TIRED label is currently blue. Each of
   the four outfits has a complete sprite set (`props/performer-N-*`, plus the
   matching `props/trumpet-performer-N`); drawing selects the set by
-  `outfitIndex` and does not tint it.
+  `outfitIndex` and does not tint it. The strongman is a performer with a
+  wider, heavier circle (r=35 instead of 24) and his own art set
+  (`props/strongman-*` plus `props/trumpet-strongman`): standing, dragged,
+  performing, tired/dizzy, and playing the trumpet. He has no outfit color, so
+  he never satisfies a color wish by himself, but he counts for every other
+  performer wish. Riders on a strongman sit on the top of his drawing instead
+  of inside his collider. One strongman starts on the opening stage and
+  stagehands can offer another.
 - **Scoring and eggs** — at spotlight resolution, a ready performer scores
   when released. High spots, riding, and playing the trumpet each multiply the
   score by two. A tired or dizzy performer in the light adds one egg. The egg
@@ -78,10 +85,11 @@ default font lacks CJK.
 - **Balancing** — balls roll and bounce. A performer can stand on a ball,
   another performer, or the ladder's top platform. A ball or performer support
   is braked toward the surface below it and gets a small sway. A horizontal
-  speed above 200 px/s topples the rider and causes dizziness.
+  speed above 200 px/s topples the rider and causes dizziness. A rider on the
+  strongman stands on the top of his drawing rather than his collision circle.
 - **Stagehands** — offer props in bubbles for 30 s, including a double-size
-  crate and a bench. A prop becomes collidable as soon as its full shape fits
-  on stage without overlapping another body. Releasing a preview early returns it to
+  crate, a bench, and the strongman. A prop becomes collidable as soon as its
+  full shape fits on stage without overlapping another body. Releasing a preview early returns it to
   the stagehand. A performer keeps the outfit index shown in the bubble.
 
 ## Run / build / test
