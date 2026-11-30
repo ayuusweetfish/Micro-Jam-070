@@ -45,6 +45,7 @@ local RULES = {
   art = 'scoring', h = 720, y = 360,
   button = 'start', buttonY = 584, buttonScale = 2 / 3,
   -- The poster drops in from the top; dismissing it fades through black.
+  -- fadeTime is the whole out-and-back trip.
   slideTime = 0.5, dim = 0.72, dimIn = 0.3, fadeTime = 0.5,
 }
 local RESULT = {
@@ -1753,7 +1754,8 @@ return function ()
 
   local function updatePlaying(dt)
     if titleRise < 1.2 then titleRise = titleRise + dt end
-    if titleRise >= COVER.slideTime then
+    -- Let the scene fade in fully before the HUD slides into place.
+    if titleRise >= COVER.slideTime and blackDir == 0 then
       hudSlide = math.min(1, hudSlide + dt / HUD.slideTime)
     end
     updatePerformers(dt)
@@ -2624,7 +2626,7 @@ return function ()
 
     -- Fade through black between the rules screen and the next show.
     if blackDir ~= 0 then
-      blackFade = clamp(blackFade + blackDir * STEP / RULES.fadeTime, 0, 1)
+      blackFade = clamp(blackFade + blackDir * STEP * 2 / RULES.fadeTime, 0, 1)
       if blackDir > 0 and blackFade >= 1 then
         finishTutorial()
         blackDir = -1
