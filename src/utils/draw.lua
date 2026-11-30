@@ -22,7 +22,7 @@ local function find_imgs(path)
 end
 find_imgs('')
 local is_priority_load = function (name)
-  return name == 'test/blossom'
+  return name == 'props/ball' or name == 'props/performer-dizzy'
 end
 table.sort(imgs_to_load, function (a, b)
   local a_priority = (is_priority_load(a) and 0 or 1)
