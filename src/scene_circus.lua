@@ -1042,7 +1042,6 @@ return function ()
   end
 
   local function beginDrag(o, x, y)
-    if o.trumpet then dropTrumpet(o) end
     if o.riding then breakRide(o) end
     if o.rider then breakRide(o.rider) end
     o.held = true
@@ -1072,8 +1071,11 @@ return function ()
         o.fatigueTime = math.max(0, o.fatigueTime - dt)
         o.dizzyTime = math.max(0, o.dizzyTime - dt)
         o.performTime = math.max(0, o.performTime - dt)
-        -- A tired or dizzy performer drops the trumpet instead of holding it.
-        if o.trumpet and not canPerform(o) then dropTrumpet(o) end
+        -- Only fatigue or real dizziness makes the performer drop the
+        -- trumpet; being carried or still landing keeps it.
+        if o.trumpet and (o.fatigueTime > 0 or o.dizzyTime > 0) then
+          dropTrumpet(o)
+        end
       end
     end
   end
