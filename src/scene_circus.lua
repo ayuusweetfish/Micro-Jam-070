@@ -2137,9 +2137,18 @@ return function ()
     draw.img(sprite, x, y, iw * scale, ih * scale)
   end
 
-  local function drawHintHand(x1, y1, x2, y2, period)
+  -- Start each hint hand at the beginning of its loop, not at whatever phase
+  -- the global clock happens to be in. The key also restarts it when the
+  -- hand disappears for a moment and comes back.
+  local hintHand = { key = nil, t0 = 0 }
+
+  local function drawHintHand(key, x1, y1, x2, y2, period)
     period = period or 1.7
-    local cycle = (now % period) / period
+    if hintHand.key ~= key then
+      hintHand.key = key
+      hintHand.t0 = now
+    end
+    local cycle = ((now - hintHand.t0) % period) / period
     local t = math.min(1, cycle / 0.6)
     local ease = t * t * (3 - 2 * t)
     local alpha = math.min(1, cycle / 0.08)
@@ -2158,19 +2167,26 @@ return function ()
   end
 
   local function drawTutorialHand()
-    if tutorial == nil then return end
+    if tutorial == nil then
+      hintHand.key = nil
+      return
+    end
+    local drawn = false
     if tutorial.phase == 'offer' then
-      if dragging then return end
       local h = stagehands[1]
-      if h == nil then return end
-      local bx, by = bubbleCenter(h)
-      drawHintHand(bx, by + 10, TUTORIAL.drop.x, TUTORIAL.drop.y, 1.7)
+      if not dragging and h then
+        local bx, by = bubbleCenter(h)
+        drawHintHand('offer', bx, by + 10, TUTORIAL.drop.x, TUTORIAL.drop.y, 1.7)
+        drawn = true
+      end
     elseif tutorial.phase == 'warn' and tutorial.frozen and not tutorial.inside then
       local p = tutorialPerformer()
       if p and tutorialSpot then
-        drawHintHand(p.x, p.y - 20, tutorialSpot.x, tutorialSpot.y, 1.4)
+        drawHintHand('warn', p.x, p.y - 20, tutorialSpot.x, tutorialSpot.y, 1.4)
+        drawn = true
       end
     end
+    if not drawn then hintHand.key = nil end
   end
 
   ---------------------------------------------------------------------------
