@@ -171,7 +171,6 @@ return {
 
   -- Tutorial ---------------------------------------------------------------
   tutorial = {
-    env = 'CIRCUS_TUTORIAL',
     wait = 2,
     warn = 5,
     freezeAt = 3,

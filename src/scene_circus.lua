@@ -28,8 +28,7 @@ local EGG_MAX = CFG.eggs.max
 local BG = CFG.background
 local TRUMPET = CFG.trumpet
 
--- CIRCUS_TUTORIAL enables the guided first show for this session.
-local TUTORIAL_ENABLED = os.getenv(TUTORIAL.env) ~= nil
+-- The guided first show is on by default for each session.
 local tutorialSeen = false
 
 local function clamp(v, lo, hi)
@@ -1015,7 +1014,7 @@ return function ()
     tutorial = nil
     closeBtn.enabled = false
 
-    if TUTORIAL_ENABLED and not tutorialSeen then
+    if not tutorialSeen then
       tutorial = { phase = 'offer', t = 0 }
       stagehands[1] = {
         side = 'left', age = 0, life = math.huge,
@@ -1095,6 +1094,8 @@ return function ()
 
   local function preSolve(fa, fb, contact)
     if state ~= 'playing' then return end
+    -- The tutorial is about placing, not surviving impacts; keep it calm.
+    if tutorial then return end
     local a, b = fa:getUserData(), fb:getUserData()
     -- A rider and their support stay in contact while balancing.
     if a and b and (a.riding == b or b.riding == a) then return end
@@ -1812,36 +1813,23 @@ return function ()
 
     local y
     if state == 'title' then
-      y = H * 0.24
+      y = H * 0.30
     else
       local p = math.min(1, titleRise / 0.9)
       local e = 1 - (1 - p) ^ 3
-      y = H * 0.24 + (-300 - H * 0.24) * e
+      y = H * 0.30 + (-300 - H * 0.30) * e
     end
 
     local f = font(150)
-    local label = 'GAME'
+    local label = 'What a Circus!'
     local tw = f:getWidth(label)
     love.graphics.setFont(f)
     love.graphics.setColor(0.95, 0.95, 0.95, 1)
     love.graphics.print(label, W / 2 - tw / 2, y)
 
-    printCentered('CIRCUS SPOTLIGHT', 24, W / 2, y + 176, C.gold)
-    printCentered('DRAG PROPS WHILE THE STAGE IS DARK', 17, W / 2, y + 208, C.gray)
-
     if state == 'title' then
-      printCentered('PERFORMERS IN THE LIGHT SCORE POINTS', 16,
-        W / 2, H * 0.57, C.white, 0.85)
-      printCentered('TIRED OR DIZZY PERFORMERS ARE CLUTTER', 16,
-        W / 2, H * 0.62, C.white, 0.65)
-      printCentered('EACH LIT CLUTTER ITEM ADDS ONE EGG - '
-        .. EGG_MAX .. ' ENDS THE SHOW', 15,
-        W / 2, H * 0.67, C.white, 0.60)
-      printCentered('AUDIENCE WISHES APPEAR BELOW - '
-        .. REQUEST.max .. ' WAITING ADD AN EGG', 15,
-        W / 2, H * 0.715, C.white, 0.60)
       local blink = 0.55 + 0.45 * math.sin(now * 3)
-      printCentered('CLICK ANYWHERE TO START', 30, W / 2, H * 0.78, C.gold, blink)
+      printCentered('CLICK ANYWHERE TO START', 30, W / 2, H * 0.58, C.gold, blink)
     end
   end
 
@@ -2172,11 +2160,13 @@ return function ()
     if state ~= 'title' then drawHUD() end
     drawFloats()
 
-    love.graphics.setFont(font(14))
-    love.graphics.setColor(0.55, 0.55, 0.57, 0.8)
-    love.graphics.printf(
-      'DRAG TO ARRANGE  |  EVERYTHING ON STAGE STAYS',
-      0, 703, W, 'center')
+    if state ~= 'title' then
+      love.graphics.setFont(font(14))
+      love.graphics.setColor(0.55, 0.55, 0.57, 0.8)
+      love.graphics.printf(
+        'DRAG TO ARRANGE  |  EVERYTHING ON STAGE STAYS',
+        0, 703, W, 'center')
+    end
 
     if state == 'over' then drawOver() end
     if tutorial and tutorial.phase == 'rules' then drawRules() end

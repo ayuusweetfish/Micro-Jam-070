@@ -1,6 +1,6 @@
 LOVEJS_ROOT=/mnt/data/artf/lovejs/love.js
 
-TITLE="Micro Jam 070"
+TITLE="What a Circus!"
 LOVE_FILE=${LOVE_FILE:-"/tmp/build.love"}
 OUTPUT_ROOT=${OUTPUT_ROOT:-"/tmp/build_web"}
 MEMORY=$((64 * 1048576))
