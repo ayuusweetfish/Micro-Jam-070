@@ -306,6 +306,8 @@ return function ()
       pivotX - plankDef.anchorX, pivotY - plankDef.anchorY)
     local joint = love.physics.newRevoluteJoint(base.body, plank.body,
       pivotX, pivotY)
+    joint:setLimitsEnabled(true)
+    joint:setLimits(-plankDef.limit, plankDef.limit)
     -- The board overlaps the top of the stand; keep the pair from colliding
     -- with each other while both still collide with the rest of the stage.
     for i = 1, #base.fixtures do
@@ -2232,14 +2234,26 @@ return function ()
     end
     for i = #objects, 1, -1 do
       local o = objects[i]
+      local def = KINDS[o.kind]
       if o.kind ~= 'performer' and not o.held
-        and not KINDS[o.kind].static and KINDS[o.kind].draggable ~= false then
+        and not def.static and def.draggable ~= false then
+        local hit = false
         for j = 1, #o.fixtures do
           if o.fixtures[j]:testPoint(x, y) then
-            print('[circus] grab ' .. o.kind)
-            beginDrag(o, x, y)
-            return
+            hit = true
+            break
           end
+        end
+        if not hit and def.grabBounds then
+          -- The seesaw art has an open arch, so accept its whole outline as
+          -- a grab handle while keeping the collider faithful to the art.
+          local lx, ly = o.body:getLocalPoint(x, y)
+          hit = math.abs(lx) <= o.w / 2 and math.abs(ly) <= o.h / 2
+        end
+        if hit then
+          print('[circus] grab ' .. o.kind)
+          beginDrag(o, x, y)
+          return
         end
       end
     end

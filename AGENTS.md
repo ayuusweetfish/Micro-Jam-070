@@ -28,8 +28,9 @@ default font lacks CJK.
   top platform, so a performer dropped near its top perches there and counts as
   riding. The seesaw uses `seesaw-base` as a heavy, non-tipping compound stand
   and `seesaw-plank` as a hinged board balanced on the bolt. Only the base is
-  grabbable, so dragging it moves the whole seesaw; a performer on either end
-  tips the board.
+  grabbable (its whole outline works as a handle, including the arch), so
+  dragging it moves the whole seesaw; the hinge is limited to ±30° and a
+  performer on either end tips the board.
 - **Trumpet** — one starts on the top plank. A free performer who touches it
   automatically picks it up and plays. Tired or dizzy performers cannot take it,
   and a performer who becomes tired or dizzy drops it; dragging a performer who

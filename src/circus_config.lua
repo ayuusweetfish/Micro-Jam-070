@@ -95,7 +95,7 @@ return {
     seesawbase = { shape = 'compound', w = 120, h = 66, density = 3,
       friction = 1.1, restitution = 0.05, linearDamping = 0.2,
       fixedRotation = true, art = 'props/seesaw-base',
-      pivotX = -4, pivotY = -20.9,
+      pivotX = -4, pivotY = -20.9, grabBounds = true,
       parts = {
         { x = 0, y = 27.7, w = 112.8, h = 10.6 },
         { x = 0, y = -20, w = 30, h = 22 },
@@ -105,7 +105,9 @@ return {
     seesawplank = { shape = 'rect', w = 216, h = 32, density = 0.6,
       friction = 1.1, restitution = 0.05, linearDamping = 0.2,
       draggable = false, art = 'props/seesaw-plank',
-      anchorX = 5.5, anchorY = 6.5, centerX = 5.5, centerY = 6.5 },
+      anchorX = 5.5, anchorY = 6.5, centerX = 5.5, centerY = 6.5,
+      -- A hard stop keeps the board from flipping over.
+      limit = math.rad(30) },
   },
 
   -- Drag -------------------------------------------------------------------
