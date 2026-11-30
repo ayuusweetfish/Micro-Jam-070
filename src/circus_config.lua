@@ -306,8 +306,12 @@ return {
     retryDelay = 0.5,
     light = { 1.00, 0.93, 0.60 },
     -- The show sits on the dark backdrop; spots reveal the bright tent art.
+    -- Warning hints start faint and reach these values at the end of their
+    -- countdown.
     hintRevealAlpha = 0.42,
+    hintRevealStartAlpha = 0.22,
     hintTintAlpha = 0.14,
+    hintTintStartAlpha = 0.07,
     -- Warm yellow wash over the lit area.
     filter = { 1.00, 0.82, 0.30 },
     filterConeAlpha = 0.06,

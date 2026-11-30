@@ -59,7 +59,8 @@ default font lacks CJK.
   show. Live spot centers stay at least a quarter of the stage width apart.
   Normal radius is 106 and high radius is 80. The show stays on the dark
   backdrop; warning hints reveal a dim patch of the bright tent art inside pale
-  yellow circles, and a lit spot reveals the bright art at full opacity.
+  yellow circles, growing brighter as the countdown runs out, and a lit spot
+  reveals the bright art at full opacity.
 - **Audience wishes** — the first wish arrives 15 s after the show starts and
   the interval shrinks to 10 s over 120 s. Wishes appear in one of five
   thought-bubble slots on the apron below the stage. The weighted pool is a

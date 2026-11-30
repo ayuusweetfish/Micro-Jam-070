@@ -1677,6 +1677,13 @@ return function ()
     return 0
   end
 
+  -- Warning hints grow brighter as their countdown runs out. The guided
+  -- tutorial spot keeps its full strength.
+  local function hintStrength(s)
+    if s.tutorial then return 1 end
+    return clamp(s.t / s.warn, 0, 1)
+  end
+
   local function hintLayout(s)
     -- Pale, bigger versions of the spot; they merge into it at the end.
     local remain = s.warn - s.t
@@ -1736,12 +1743,15 @@ return function ()
     if s == nil then return end
     if s.phase == 'warn' then
       local layout = hintLayout(s)
+      local p = hintStrength(s)
+      local reveal = SPOT.hintRevealStartAlpha
+        + (SPOT.hintRevealAlpha - SPOT.hintRevealStartAlpha) * p
       drawReveal(function ()
         for i = 1, #layout do
           local h = layout[i]
           love.graphics.circle('fill', h.x, h.y, h.r)
         end
-      end, SPOT.hintRevealAlpha)
+      end, reveal)
     else
       drawReveal(function ()
         love.graphics.circle('fill', s.x, s.y, s.r)
@@ -1928,10 +1938,12 @@ return function ()
 
   local function drawHintSpots(s)
     local filter = SPOT.filter
+    local p = hintStrength(s)
+    local tint = SPOT.hintTintStartAlpha
+      + (SPOT.hintTintAlpha - SPOT.hintTintStartAlpha) * p
     love.graphics.setBlendMode('alpha')
     for _, h in ipairs(hintLayout(s)) do
-      love.graphics.setColor(filter[1], filter[2], filter[3],
-        SPOT.hintTintAlpha * h.a)
+      love.graphics.setColor(filter[1], filter[2], filter[3], tint * h.a)
       love.graphics.circle('fill', h.x, h.y, h.r)
     end
   end
