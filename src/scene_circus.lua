@@ -106,6 +106,7 @@ return function ()
   local stagehands = {}
   local eggShots = {}
   local splats = {}
+  local endingTimer = nil
   local dragging = nil
   local spots = {}
   local tutorialSpot = nil
@@ -754,7 +755,7 @@ return function ()
   end
 
   local function triggerGameOver()
-    if state ~= 'playing' then return end
+    if state ~= 'playing' and state ~= 'ending' then return end
     state = 'over'
     overTimer = 0
     if dragging then endDrag() end
@@ -772,7 +773,7 @@ return function ()
     local sx = clamp(
       tx + randomRange(-EGG.launchJitterX, EGG.launchJitterX),
       90, W - 90)
-    eggShots[#eggShots + 1] = {
+    local shot = {
       sx = sx, sy = H + 40,
       tx = tx, ty = ty,
       t = 0,
@@ -780,17 +781,25 @@ return function ()
       angle = love.math.random() * math.pi * 2,
       spin = randomRange(-EGG.flightSpin, EGG.flightSpin),
     }
+    eggShots[#eggShots + 1] = shot
     print(string.format('[circus] egg thrown from %d,%d to %d,%d',
       sx, H + 40, tx, ty))
+    return shot
   end
 
   local function addEgg(x, y)
     if state ~= 'playing' then return end
     eggs = math.min(EGG_MAX, eggs + 1)
     eggShake = 1
-    launchEgg(x, y)
     print(string.format('[circus] rotten egg (%d/%d)', eggs, EGG_MAX))
-    if eggs >= EGG_MAX then triggerGameOver() end
+    local shot = launchEgg(x, y)
+    if eggs >= EGG_MAX then
+      -- Let the last egg fly and splat before the result screen appears.
+      shot.final = true
+      state = 'ending'
+      endingTimer = nil
+      if dragging then endDrag() end
+    end
   end
 
   local function splatIsLit(sp)
@@ -822,6 +831,7 @@ return function ()
         }
         table.remove(eggShots, i)
         print(string.format('[circus] egg splat at %d,%d', e.tx, e.ty))
+        if e.final then endingTimer = EGG.overDelay end
       end
     end
 
@@ -1037,6 +1047,7 @@ return function ()
     floats = {}
     eggShots = {}
     splats = {}
+    endingTimer = nil
     requests = {}
     requestTimer = currentRequestDelay()
     tutorial = nil
@@ -1077,6 +1088,7 @@ return function ()
     floats = {}
     eggShots = {}
     splats = {}
+    endingTimer = nil
     requests = {}
     requestTimer = currentRequestDelay()
     requestSerial = 0
@@ -2302,6 +2314,11 @@ return function ()
 
     if state == 'playing' then
       updatePlaying(STEP)
+    elseif state == 'ending' then
+      if endingTimer then
+        endingTimer = endingTimer - STEP
+        if endingTimer <= 0 then triggerGameOver() end
+      end
     elseif state == 'over' then
       overTimer = overTimer + STEP
       confirmBtn.enabled = overTimer > 0.55

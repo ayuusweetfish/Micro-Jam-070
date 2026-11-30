@@ -167,6 +167,8 @@ return {
     splatDark = 0.34,
     darkenTime = 1.0,
     brightenTime = 0.18,
+    -- Wait this long after the fifth egg splats before showing the result.
+    overDelay = 1.0,
     flightTime = { 0.85, 1.15 },
     flightArc = 320,
     flightSpin = 6.5,
