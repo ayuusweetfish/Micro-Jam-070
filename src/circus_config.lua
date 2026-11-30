@@ -164,7 +164,7 @@ return {
     initialTimer = 6.5,
     leaveTime = 0.6,
     leaveSlide = 110,
-    previewScale = 0.62,
+    previewScale = 0.9,
     bubbleReach = 60,
     -- The stagehands are sprites from a 1920x1080 art board. The right
     -- sprite is anchored by its bottom-right corner; the left one mirrors it.
