@@ -45,9 +45,9 @@ return function (complete_fn)
     love.graphics.clear(0, 0, 0)
     if prio_done then
       local frame = 1 + math.floor(T / 240 * 24) % 16
-      draw.img('blossom',
+      draw.img('test/blossom',
         W * 0.95, H * 0.9, 120 / 1.5, 120 / 1.5)
-      draw.img(string.format('blossom', frame),
+      draw.img(string.format('test/blossom', frame),
         butterfly_x, butterfly_y, 200 / 1.5, 200 / 1.5)
     end
   end

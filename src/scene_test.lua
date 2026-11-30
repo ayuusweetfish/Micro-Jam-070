@@ -54,14 +54,14 @@ return function (n)
   s.draw = function ()
     love.graphics.clear(0.996, 0.988, 0.878)
     love.graphics.setColor(1, 1, 1)
-    draw.img('intro_bg', W / 2, H / 2, W, H)
+    draw.img('test/intro_bg', W / 2, H / 2, W, H)
     draw.shadow(0.1, 0.1, 0.1, 1, t1, W / 2, H * 0.35)
 
     love.graphics.setColor(0.1, 0.1, 0.1)
     for i = 1, #buttons do buttons[i].draw() end
 
     love.graphics.setColor(1, 1, 1)
-    draw.img('blossom',
+    draw.img('test/blossom',
       W * (0.8 + math.sin(T / 100) * 0.1),
       H * (0.8 + math.cos(T / 100) * 0.2))
   end

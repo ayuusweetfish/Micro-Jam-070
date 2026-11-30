@@ -22,11 +22,11 @@ local function find_imgs(path)
 end
 find_imgs('')
 local is_priority_load = function (name)
-  return name == 'blossom'
+  return name == 'test/blossom'
 end
 table.sort(imgs_to_load, function (a, b)
   local a_priority = (is_priority_load(a) and 0 or 1)
-  local b_priority = (is_priority_load(a) and 0 or 1)
+  local b_priority = (is_priority_load(b) and 0 or 1)
   if a_priority ~= b_priority then return a_priority < b_priority end
   return a < b
 end)
