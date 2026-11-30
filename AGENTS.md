@@ -31,14 +31,15 @@ simulation runs at a fixed **240 Hz**.
   released and touch the floor or another object. Fatigue and timed dizziness
   recover independently of this. The TIRED label is currently blue.
 - **Scoring and eggs** — at spotlight resolution, a ready performer scores
-  when released. High spots and riding each multiply the score by two.
-  A tired or dizzy performer in the light adds one egg.
+  when released. High spots, riding, and playing the trumpet each multiply the
+  score by two. A tired or dizzy performer in the light adds one egg.
 - **Spotlight** — 8 s warning, 0.9 s lit, then a 0.4 s fade. Each spotlight
   keeps that countdown. Spawns start 9.3 s apart and the spawn frequency
   doubles over 120 s, so multiple spotlights are warning at once later in the
   show. Live spot centers stay at least a quarter of the stage width apart.
-  Normal radius is 106 and high radius is 80. The light color is temporarily
-  blue.
+  Normal radius is 106 and high radius is 80. The lit area temporarily uses a
+  blue filter mask instead of additive brightening; warning hints use the same
+  blue tint.
 - **Audience wishes** — the first wish arrives 15 s after the show starts and
   the interval shrinks to 10 s over 120 s. Wishes appear in one of five
   thought-bubble slots on the apron below the stage. The weighted pool is a

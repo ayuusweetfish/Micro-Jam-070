@@ -93,6 +93,7 @@ return {
   score = {
     highMultiplier = 2,
     ridingMultiplier = 2,
+    trumpetMultiplier = 2,
   },
 
   eggs = {
@@ -171,6 +172,11 @@ return {
     positionGridStep = 24,
     retryDelay = 0.5,
     light = { 0.40, 0.70, 1.00 },
+    -- Temporary blue filter mask for the lit area (instead of additive light).
+    filter = { 0.30, 0.55, 1.00 },
+    filterConeAlpha = 0.08,
+    filterCircleAlpha = 0.18,
+    filterCoreAlpha = 0.06,
     hint = {
       rx = 100, ry = 38,
       spin = 2.6, drift = 0.8,

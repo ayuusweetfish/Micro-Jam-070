@@ -832,6 +832,7 @@ return function ()
             local mult = 1
             if s.high then mult = mult * CFG.score.highMultiplier end
             if o.riding then mult = mult * CFG.score.ridingMultiplier end
+            if o.trumpet then mult = mult * CFG.score.trumpetMultiplier end
             score = score + mult
             gained = gained + mult
             performed[#performed + 1] = o
@@ -839,9 +840,10 @@ return function ()
             local fatigue = currentFatigueDuration()
             o.fatigueTime = fatigue
             print(string.format(
-              '[circus] performer scores %d (high=%s support=%s height=%.0f interval=%.2f fatigue=%.2f)',
+              '[circus] performer scores %d (high=%s support=%s trumpet=%s height=%.0f interval=%.2f fatigue=%.2f)',
               mult, tostring(s.high), o.riding and o.riding.kind or 'none',
-              FLOOR_Y - (o.y + o.r), currentSpotInterval(), fatigue))
+              tostring(o.trumpet ~= nil), FLOOR_Y - (o.y + o.r),
+              currentSpotInterval(), fatigue))
           end
         end
       end
@@ -1612,7 +1614,7 @@ return function ()
   ---------------------------------------------------------------------------
   -- Spotlight
 
-  local function drawHintSpots(s, light)
+  local function drawHintSpots(s)
     -- Pale, bigger versions of the spot; they merge into it at the end.
     local remain = s.warn - s.t
     local e = clamp((HINT.merge - remain) / HINT.merge, 0, 1)
@@ -1640,7 +1642,8 @@ return function ()
     local shiftX = sumX / 3 - s.x
     local shiftY = sumY / 3 - s.y
 
-    love.graphics.setBlendMode('add')
+    local filter = SPOT.filter
+    love.graphics.setBlendMode('alpha')
     for i = 1, count do
       local h = s.lights[i]
       local x = h.x - shiftX
@@ -1650,10 +1653,9 @@ return function ()
       y = y + (s.y - y) * e
       r = r + (s.r - r) * e
 
-      love.graphics.setColor(light[1], light[2], light[3], 0.05 * h.a)
+      love.graphics.setColor(filter[1], filter[2], filter[3], 0.07 * h.a)
       love.graphics.circle('fill', x, y, r)
     end
-    love.graphics.setBlendMode('alpha')
   end
 
   local function drawSpot(s)
@@ -1663,7 +1665,7 @@ return function ()
     local x, y, r = s.x, s.y, s.r
 
     if s.phase == 'warn' then
-      drawHintSpots(s, light)
+      drawHintSpots(s)
       if s.tutorial then
         love.graphics.setColor(light[1], light[2], light[3], 0.9)
         love.graphics.setLineWidth(2)
@@ -1680,14 +1682,18 @@ return function ()
       else
         a = math.max(0, 1 - s.t / s.fadeDuration)
       end
-      love.graphics.setColor(light[1], light[2], light[3], 0.08 * a)
-      love.graphics.polygon('fill', x - 22, STAGE.y, x + 22, STAGE.y, x + r, y, x - r, y)
-      love.graphics.setBlendMode('add')
-      love.graphics.setColor(light[1], light[2], light[3], 0.20 * a)
-      love.graphics.circle('fill', x, y, r)
-      love.graphics.setColor(light[1], light[2], light[3], 0.12 * a)
-      love.graphics.circle('fill', x, y, r * 0.6)
+      local filter = SPOT.filter
       love.graphics.setBlendMode('alpha')
+      love.graphics.setColor(filter[1], filter[2], filter[3],
+        SPOT.filterConeAlpha * a)
+      love.graphics.polygon('fill', x - 22, STAGE.y, x + 22, STAGE.y,
+        x + r, y, x - r, y)
+      love.graphics.setColor(filter[1], filter[2], filter[3],
+        SPOT.filterCircleAlpha * a)
+      love.graphics.circle('fill', x, y, r)
+      love.graphics.setColor(filter[1], filter[2], filter[3],
+        SPOT.filterCoreAlpha * a)
+      love.graphics.circle('fill', x, y, r * 0.6)
       love.graphics.setColor(light[1], light[2], light[3], 0.95 * a)
       love.graphics.setLineWidth(3)
       love.graphics.circle('line', x, y, r)
