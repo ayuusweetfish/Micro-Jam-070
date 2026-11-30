@@ -5,9 +5,9 @@ local isMobile = (love.system.getOS() == 'Android' or love.system.getOS() == 'iO
 local isWeb = (love.system.getOS() == 'Web')
 
 love.window.setMode(
-  isWeb and (W / 3 * 2) or W,
-  isWeb and (H / 3 * 2) or H,
-  { fullscreen = false, highdpi = true }
+  W,
+  H,
+  { fullscreen = false, highdpi = true, resizable = isWeb }
 )
 
 local globalScale, Wx, Hx, offsX, offsY
@@ -22,6 +22,10 @@ local updateLogicalDimensions = function ()
   offsY = (Hx - H) / 2
 end
 updateLogicalDimensions()
+
+function love.resize()
+  updateLogicalDimensions()
+end
 
 local curScene = nil
 local lastScene = nil
