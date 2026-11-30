@@ -18,6 +18,7 @@ local C = CFG.colors
 local PHYSICS = CFG.physics
 local DRAG = CFG.drag
 local PERFORMER = CFG.performer
+local PERFORMER_ART = PERFORMER.art
 local STAGEHAND = CFG.stagehand
 local TUTORIAL = CFG.tutorial
 local SPOT = CFG.spotlight
@@ -77,6 +78,9 @@ return function ()
   local INTRO_OFFSET = INTRO_FIT.top - INTRO_FIT.artTop * INTRO_SCALE
   local STAFF_W = STAGEHAND.art.width * ART_SX
   local STAFF_H = STAGEHAND.art.height * ART_SY
+  local PERFORMER_ART_H = PERFORMER_ART.height
+  local PERFORMER_ART_SCALE = PERFORMER_ART_H
+    / select(2, draw.get(PERFORMER_ART.poses.ord):getDimensions())
 
   local resetToTitle
 
@@ -262,6 +266,9 @@ return function ()
       o.outfit = OUTFITS[o.outfitIndex]
       o.fatigueTime = 0
       o.dizzyTime = 0
+      o.performTime = 0
+      o.tiredPose = 1
+      o.dragPose = 1
       o.lean = 0
     end
     return o
@@ -387,6 +394,7 @@ return function ()
     local o = newObject(kind, x, y, h.propObj.outfitIndex)
     makeBody(o, false)
     o.held = true
+    o.dragPose = 1
     dragging = { obj = o, offer = h }
     print(string.format('[circus] taking %s from %s bubble', kind, h.side))
   end
@@ -745,6 +753,8 @@ return function ()
             addFloat('+' .. mult, o.x, o.y - 52, C.gold, mult > 2 and 32 or 28)
             local fatigue = currentFatigueDuration()
             o.fatigueTime = fatigue
+            o.performTime = PERFORMER_ART.performTime
+            o.tiredPose = love.math.random(1, 2)
             print(string.format(
               '[circus] performer scores %d (high=%s support=%s interval=%.2f fatigue=%.2f)',
               mult, tostring(s.high), o.riding and o.riding.kind or 'none',
@@ -890,6 +900,10 @@ return function ()
     if o.riding then breakRide(o) end
     if o.rider then breakRide(o.rider) end
     o.held = true
+    -- Grab above the waist or below it; each hand-drawn pose is one of those.
+    if o.kind == 'performer' then
+      o.dragPose = y < o.y and 1 or 2
+    end
     dragging = { obj = o }
     attachDragJoint(x, y)
   end
@@ -911,6 +925,7 @@ return function ()
       if o.kind == 'performer' then
         o.fatigueTime = math.max(0, o.fatigueTime - dt)
         o.dizzyTime = math.max(0, o.dizzyTime - dt)
+        o.performTime = math.max(0, o.performTime - dt)
       end
     end
   end
@@ -1204,6 +1219,9 @@ return function ()
 
     if inside then
       score = score + 1
+      p.performTime = PERFORMER_ART.performTime
+      p.tiredPose = love.math.random(1, 2)
+      p.fatigueTime = currentFatigueDuration()
       addFloat('+1', p.x, p.y - 52, C.gold, 30)
     end
     tutorialSpot.phase = 'on'
@@ -1285,128 +1303,60 @@ return function ()
     draw.img('frame', W / 2, BG_H / 2, W, BG_H)
   end
 
+  -- Pick the drawing that matches what the performer is doing right now.
+  local function performerPose(o)
+    if o.held then
+      return o.dragPose == 2 and 'dragLower' or 'dragUpper'
+    end
+    if o.awaitingLanding or o.dizzyTime > 0 then return 'dizzy' end
+    if (o.performTime or 0) > 0 then return 'perform' end
+    if (o.fatigueTime or 0) > 0 then
+      return o.tiredPose == 2 and 'tired2' or 'tired1'
+    end
+    return 'ord'
+  end
+
   local function drawPerformer(o)
+    local pose = performerPose(o)
+    local art = PERFORMER_ART.poses[pose]
+    local iw, ih = draw.get(art):getDimensions()
+    local w, h = iw * PERFORMER_ART_SCALE, ih * PERFORMER_ART_SCALE
     local x, y = o.x, o.y
-    local outfit = o.outfit
-    local rotating = math.abs(o.lean) > 0.001 or math.abs(o.angle) > 0.001
-    if rotating then
-      local pivotX, pivotY = x, y + o.r
-      if dragging and dragging.obj == o and dragging.joint then
-        local _, _, grabX, grabY = dragging.joint:getAnchors()
-        pivotX, pivotY = grabX, grabY
-      end
-      love.graphics.push()
-      love.graphics.translate(pivotX, pivotY)
-      love.graphics.rotate(o.lean)
-      love.graphics.translate(x - pivotX, y - pivotY)
-      love.graphics.rotate(o.angle)
-      love.graphics.translate(-x, -y)
-    end
-
-    local dizzy = isDizzy(o)
-    local wob = 0
-    if dizzy then
-      wob = math.sin(now * 12 + o.seed) * 4
-    end
-    local px = x + wob
-
-    love.graphics.setColor(0.80, 0.80, 0.82, 1)
-    love.graphics.setLineWidth(3)
-    love.graphics.line(px - 6, y + 10, px - 8, y + 27)
-    love.graphics.line(px + 6, y + 10, px + 8, y + 27)
-
-    love.graphics.setColor(outfit[1], outfit[2], outfit[3], 1)
-    love.graphics.polygon('fill', px - 15, y + 15, px, y - 12, px + 15, y + 15)
-
-    love.graphics.setLineWidth(3)
-    love.graphics.line(px - 12, y - 4, px - 23, y + 7)
-    love.graphics.line(px + 12, y - 4, px + 23, y + 7)
-
-    love.graphics.setColor(0.94, 0.94, 0.94, 1)
-    love.graphics.circle('fill', px, y - 25, 11)
-    love.graphics.setColor(0.05, 0.05, 0.05, 1)
-    if o.fatigueTime > 0 and not dizzy then
-      love.graphics.setLineWidth(1.5)
-      love.graphics.line(px - 6, y - 25, px - 2, y - 25)
-      love.graphics.line(px + 2, y - 25, px + 6, y - 25)
+    local ax, ay = 0.5, 1
+    if pose == 'dragUpper' or pose == 'dragLower' then
+      -- The dragged poses hang from the hand, so pivot around the body.
+      ax, ay = 0.5, 0.5
     else
-      love.graphics.circle('fill', px - 4, y - 26, 1.7)
-      love.graphics.circle('fill', px + 4, y - 26, 1.7)
+      -- Everything else stands on the floor at the bottom of its drawing.
+      y = y + o.r
     end
-
-    love.graphics.setColor(outfit[1] * 0.75, outfit[2] * 0.75, outfit[3] * 0.75, 1)
-    love.graphics.rectangle('fill', px - 9, y - 43, 18, 8, 2)
-
-    if dizzy then
-      love.graphics.setColor(1, 0.85, 0.3, 1)
-      for i = 1, 3 do
-        local a = now * 4 + i * 2.09
-        love.graphics.circle('fill',
-          px + math.cos(a) * 19, y - 42 + math.sin(a) * 4, 2.5)
-      end
-    elseif o.fatigueTime > 0 then
-      printCentered('TIRED', 14, x, y - 55, C.white)
+    if pose == 'dizzy' then
+      x = x + math.sin(now * 12 + o.seed) * 4
     end
-    if rotating then love.graphics.pop() end
+    local outfit = o.outfit
+    love.graphics.setColor(outfit[1], outfit[2], outfit[3], 1)
+    draw.img(art, x, y, w, h, ax, ay, o.lean or 0)
   end
 
-  local function drawBall(o)
-    local x, y, r = o.x, o.y, o.r
-    love.graphics.setColor(0.92, 0.92, 0.92, 1)
-    love.graphics.circle('fill', x, y, r)
-    love.graphics.setColor(0.74, 0.18, 0.18, 1)
-    love.graphics.setLineWidth(3)
-    love.graphics.push()
-    love.graphics.translate(x, y)
-    love.graphics.rotate(o.angle)
-    love.graphics.line(-r * 0.8, 0, r * 0.8, 0)
-    love.graphics.circle('fill', r * 0.45, 0, 3.5)
-    love.graphics.pop()
-    love.graphics.setColor(0.10, 0.10, 0.10, 1)
-    love.graphics.setLineWidth(2)
-    love.graphics.circle('line', x, y, r)
-  end
-
-  local function drawPlank(o)
+  local function drawProp(o, tint)
+    local def = KINDS[o.kind]
     local w, h = o.w, o.h
-    love.graphics.push()
-    love.graphics.translate(o.x, o.y)
-    love.graphics.rotate(o.angle or 0)
-    love.graphics.setColor(0.55, 0.35, 0.20, 1)
-    love.graphics.rectangle('fill', -w / 2, -h / 2, w, h, 2)
-    love.graphics.setColor(0.15, 0.10, 0.06, 1)
-    love.graphics.setLineWidth(2)
-    love.graphics.rectangle('line', -w / 2, -h / 2, w, h, 2)
-    love.graphics.setColor(0.76, 0.53, 0.29, 1)
-    love.graphics.line(-w / 2 + 8, 0, w / 2 - 8, 0)
-    love.graphics.pop()
-  end
-
-  local function drawCrate(o)
-    local w, h = o.w, o.h
-    love.graphics.push()
-    love.graphics.translate(o.x, o.y)
-    love.graphics.rotate(o.angle or 0)
-    love.graphics.setColor(0.50, 0.30, 0.16, 1)
-    love.graphics.rectangle('fill', -w / 2, -h / 2, w, h, 3)
-    love.graphics.setColor(0.15, 0.10, 0.06, 1)
-    love.graphics.setLineWidth(2)
-    love.graphics.rectangle('line', -w / 2, -h / 2, w, h, 3)
-    love.graphics.setColor(0.68, 0.45, 0.24, 1)
-    love.graphics.line(-w / 2 + 6, -h / 2 + 6, w / 2 - 6, h / 2 - 6)
-    love.graphics.line(w / 2 - 6, -h / 2 + 6, -w / 2 + 6, h / 2 - 6)
-    love.graphics.pop()
+    if def.shape == 'circle' then
+      w, h = o.r * 2, o.r * 2
+    end
+    if tint then
+      love.graphics.setColor(tint[1], tint[2], tint[3], 1)
+    else
+      love.graphics.setColor(1, 1, 1, 1)
+    end
+    draw.img(def.art, o.x, o.y, w, h, 0.5, 0.5, o.angle or 0)
   end
 
   local function drawObjectRaw(o)
     if o.kind == 'performer' then
       drawPerformer(o)
-    elseif o.kind == 'ball' then
-      drawBall(o)
-    elseif o.kind == 'plank' then
-      drawPlank(o)
-    elseif o.kind == 'crate' or o.kind == 'bigcrate' then
-      drawCrate(o)
+    else
+      drawProp(o)
     end
   end
 
@@ -1564,12 +1514,8 @@ return function ()
     preview.x, preview.y = 0, 0
     if preview.kind == 'performer' then
       drawPerformer(preview)
-    elseif preview.kind == 'ball' then
-      drawBall(preview)
-    elseif preview.kind == 'plank' then
-      drawPlank(preview)
-    elseif preview.kind == 'crate' or preview.kind == 'bigcrate' then
-      drawCrate(preview)
+    else
+      drawProp(preview)
     end
     love.graphics.pop()
 
@@ -1755,21 +1701,22 @@ return function ()
     love.graphics.pop()
   end
 
-  local function drawMiniBall(x, y, scale)
+  local function drawMiniProp(kind, x, y, scale, tint)
+    local def = KINDS[kind]
     love.graphics.push()
     love.graphics.translate(x, y)
     love.graphics.scale(scale)
-    drawBall({ x = 0, y = 0, r = 28, angle = 0 })
+    drawProp({ kind = kind, x = 0, y = 0, r = def.r, w = def.w, h = def.h,
+      angle = 0 }, tint)
     love.graphics.pop()
   end
 
-  local function drawMiniCrate(x, y, scale, big)
-    local size = big and 124 or 62
-    love.graphics.push()
-    love.graphics.translate(x, y)
-    love.graphics.scale(scale)
-    drawCrate({ x = 0, y = 0, w = size, h = size, angle = 0 })
-    love.graphics.pop()
+  local function drawMiniBall(x, y, scale, tint)
+    drawMiniProp('ball', x, y, scale, tint)
+  end
+
+  local function drawMiniCrate(x, y, scale, big, tint)
+    drawMiniProp(big and 'bigcrate' or 'crate', x, y, scale, tint)
   end
 
   local function drawRequestIcon(r, x, y)
@@ -1790,10 +1737,10 @@ return function ()
       love.graphics.circle('fill', 0, 3, 19)
       drawMiniPerformer(0, 6, 0.60, accent)
     elseif r.kind == 'ball' then
-      drawMiniBall(0, 16, 0.40)
+      drawMiniBall(0, 16, 0.40, REQUEST.blackOutfit)
       drawMiniPerformer(0, -6, 0.45, accent)
     elseif r.kind == 'high' then
-      drawMiniCrate(0, 16, 0.29, true)
+      drawMiniCrate(0, 16, 0.29, true, REQUEST.blackOutfit)
       drawMiniPerformer(0, -13, 0.44, accent)
       love.graphics.setColor(1, 0.82, 0.32, 0.95)
       love.graphics.setLineWidth(2.5)
@@ -1906,6 +1853,15 @@ return function ()
   ---------------------------------------------------------------------------
   -- Scene callbacks
 
+  -- The drawing is taller than the body circle, so accept clicks on its head
+  -- and feet too; the grab height picks the matching drag pose.
+  local function performerHit(o, x, y)
+    if o.fixture and o.fixture:testPoint(x, y) then return true end
+    local halfW = o.r * 1.15
+    return x >= o.x - halfW and x <= o.x + halfW
+      and y >= o.y + o.r - PERFORMER_ART_H and y <= o.y + o.r
+  end
+
   s.press = function (x, y)
     if state == 'title' then
       startGame()
@@ -1937,7 +1893,7 @@ return function ()
     -- Performers are drawn above other props, so test them first.
     for i = #objects, 1, -1 do
       local o = objects[i]
-      if o.kind == 'performer' and not o.held and o.fixture and o.fixture:testPoint(x, y) then
+      if o.kind == 'performer' and not o.held and performerHit(o, x, y) then
         print('[circus] grab ' .. o.kind)
         beginDrag(o, x, y)
         return
