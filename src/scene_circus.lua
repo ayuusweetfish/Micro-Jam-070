@@ -30,8 +30,9 @@ local BG = CFG.background
 local COVER = BG.cover
 local TRUMPET = CFG.trumpet
 
--- The guided first show is on by default for each session.
-local tutorialSeen = false
+-- The guided first show is on by default for each session. Set
+-- CIRCUS_SKIP_TUTORIAL to any non-empty value to jump straight into the show.
+local tutorialSeen = (os.getenv('CIRCUS_SKIP_TUTORIAL') or '') ~= ''
 
 local function clamp(v, lo, hi)
   if v < lo then return lo end

@@ -85,6 +85,9 @@ default font lacks CJK.
   the result with `love <persistent-path>/game.love`.
 - `misc/web/build.sh` is project-specific (hard-coded title and local love.js
   checkout); adjust its paths first.
+- Set `CIRCUS_SKIP_TUTORIAL` to any non-empty value (for example
+  `CIRCUS_SKIP_TUTORIAL=1 love .`) to skip the guided first show. An empty or
+  unset value keeps the tutorial.
 - No unit-test framework; verify with scripted replays (below).
 
 ## Layout
