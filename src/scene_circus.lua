@@ -44,8 +44,8 @@ local HUD = {
 local RULES = {
   art = 'scoring', h = 720, y = 360,
   button = 'start', buttonY = 584, buttonScale = 2 / 3,
-  -- Slide the poster in and out of the top; hold a beat after it fades.
-  slideTime = 0.5, dim = 0.72, dimIn = 0.3, hold = 0.5,
+  -- The poster drops in from the top; dismissing it fades through black.
+  slideTime = 0.5, dim = 0.72, dimIn = 0.3, fadeTime = 0.5,
 }
 local RESULT = {
   art = 'result', h = 600, top = 0, slideTime = 0.5,
@@ -155,6 +155,8 @@ return function ()
   local tutorialSpot = nil
   local tutorial = nil
   local rules = nil
+  local blackFade = 0
+  local blackDir = 0
   local finishTutorial
   local closeRules
   local world = nil
@@ -1204,6 +1206,8 @@ return function ()
     unmetPending = nil
     tutorial = nil
     rules = nil
+    blackFade = 0
+    blackDir = 0
     score = 0
     eggs = 0
     eggShake = 0
@@ -1282,8 +1286,8 @@ return function ()
     if tutorial == nil or tutorial.phase ~= 'rules' or rules == nil
       or rules.closing then return end
     rules.closing = true
-    rules.t = 0
     closeBtn.enabled = false
+    blackDir = 1
   end
 
   local function beginDrag(o, x, y)
@@ -1741,14 +1745,9 @@ return function ()
         tutorial.phase = 'rules'
         rules = { t = 0, closing = false }
       end
-    elseif tutorial.phase == 'rules' then
+    elseif tutorial.phase == 'rules' and not rules.closing then
       rules.t = rules.t + dt
-      if rules.closing then
-        -- Let the screen finish sliding and fading out, then wait a beat.
-        if rules.t >= RULES.slideTime + RULES.hold then finishTutorial() end
-      elseif rules.t >= RULES.slideTime then
-        closeBtn.enabled = true
-      end
+      if rules.t >= RULES.slideTime then closeBtn.enabled = true end
     end
   end
 
@@ -2487,16 +2486,9 @@ return function ()
   local function drawRules()
     if rules == nil then return end
     local p = clamp(rules.t / RULES.slideTime, 0, 1)
-    local offset, dim
-    if rules.closing then
-      local e = p * p
-      offset = -e * RULES.h
-      dim = RULES.dim * (1 - p)
-    else
-      local e = 1 - (1 - p) ^ 3
-      offset = -(1 - e) * RULES.h
-      dim = RULES.dim * math.min(1, rules.t / RULES.dimIn)
-    end
+    local e = 1 - (1 - p) ^ 3
+    local offset = -(1 - e) * RULES.h
+    local dim = RULES.dim * math.min(1, rules.t / RULES.dimIn)
     if dim > 0 then
       love.graphics.setColor(0, 0, 0, dim)
       love.graphics.rectangle('fill', 0, 0, W, H)
@@ -2629,6 +2621,18 @@ return function ()
 
   s.update = function ()
     now = now + STEP
+
+    -- Fade through black between the rules screen and the next show.
+    if blackDir ~= 0 then
+      blackFade = clamp(blackFade + blackDir * STEP / RULES.fadeTime, 0, 1)
+      if blackDir > 0 and blackFade >= 1 then
+        finishTutorial()
+        blackDir = -1
+      elseif blackDir < 0 and blackFade <= 0 then
+        blackDir = 0
+      end
+    end
+
     updateHintHand()
     eggShake = math.max(0, eggShake - STEP * CFG.eggs.shakeRecovery)
     updateFloats(STEP)
@@ -2670,6 +2674,10 @@ return function ()
 
     if state == 'over' then drawOver() end
     if tutorial and tutorial.phase == 'rules' then drawRules() end
+    if blackFade > 0 then
+      love.graphics.setColor(0, 0, 0, blackFade)
+      love.graphics.rectangle('fill', 0, 0, W, H)
+    end
   end
 
   s.destroy = function ()
