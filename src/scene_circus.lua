@@ -82,6 +82,9 @@ return function ()
   local PERFORMER_ART_H = PERFORMER_ART.height
   local PERFORMER_ART_SCALE = PERFORMER_ART_H
     / select(2, draw.get(PERFORMER_ART.poses.ord):getDimensions())
+  local TRUMPET_ART = PERFORMER_ART.trumpet
+  local TRUMPET_ART_SCALE = PERFORMER_ART_H
+    / select(2, draw.get(TRUMPET_ART.art):getDimensions())
 
   local resetToTitle
 
@@ -447,7 +450,7 @@ return function ()
   end
 
   local function pickupTrumpet(p, t)
-    if p.trumpet or t.carriedBy then return end
+    if p.trumpet or t.carriedBy or not canPerform(p) then return end
     p.trumpet = t
     t.carriedBy = p
     t.held = true
@@ -469,7 +472,8 @@ return function ()
             if contact:isTouching() then
               local fa, fb = contact:getFixtures()
               local other = (fa == t.fixture and fb or fa):getUserData()
-              if other and other.kind == 'performer' and not other.held
+              -- Only a performer who is ready to play may take the trumpet.
+              if other and other.kind == 'performer' and canPerform(other)
                 and not other.trumpet
                 and (not t.pickupCooldown or t.pickupCooldown <= 0) then
                 chosen = other
@@ -1068,6 +1072,8 @@ return function ()
         o.fatigueTime = math.max(0, o.fatigueTime - dt)
         o.dizzyTime = math.max(0, o.dizzyTime - dt)
         o.performTime = math.max(0, o.performTime - dt)
+        -- A tired or dizzy performer drops the trumpet instead of holding it.
+        if o.trumpet and not canPerform(o) then dropTrumpet(o) end
       end
     end
   end
@@ -1459,67 +1465,33 @@ return function ()
     return 'ord'
   end
 
-  local function drawTrumpetAt(x, y, w, h, angle)
-    love.graphics.push()
-    love.graphics.translate(x, y)
-    love.graphics.rotate(angle or 0)
-    local hw, hh = w / 2, h / 2
-
-    -- Mouthpiece and lead pipe.
-    love.graphics.setColor(0.80, 0.62, 0.18, 1)
-    love.graphics.rectangle('fill', -hw, -h * 0.12, w * 0.22, h * 0.24, 2)
-
-    -- Main tube.
-    love.graphics.setColor(0.92, 0.72, 0.24, 1)
-    love.graphics.rectangle('fill', -hw + w * 0.18, -h * 0.18,
-      w * 0.64, h * 0.36, h * 0.18)
-
-    -- Flared bell.
-    love.graphics.setColor(1.0, 0.84, 0.34, 1)
-    love.graphics.polygon('fill',
-      hw - w * 0.18, -h * 0.22,
-      hw + 2, -h * 0.50,
-      hw + 2, h * 0.50,
-      hw - w * 0.18, h * 0.22)
-
-    -- Three valves.
-    love.graphics.setColor(0.98, 0.82, 0.30, 1)
-    love.graphics.rectangle('fill', -w * 0.10, -h * 0.52, w * 0.08, h * 0.34, 1)
-    love.graphics.rectangle('fill', -w * 0.01, -h * 0.52, w * 0.08, h * 0.34, 1)
-    love.graphics.rectangle('fill', w * 0.08, -h * 0.52, w * 0.08, h * 0.34, 1)
-
-    love.graphics.setColor(0.30, 0.20, 0.05, 1)
-    love.graphics.setLineWidth(1.5)
-    love.graphics.rectangle('line', -hw + w * 0.18, -h * 0.18,
-      w * 0.64, h * 0.36, h * 0.18)
-    love.graphics.polygon('line',
-      hw - w * 0.18, -h * 0.22,
-      hw + 2, -h * 0.50,
-      hw + 2, h * 0.50,
-      hw - w * 0.18, h * 0.22)
-    love.graphics.pop()
-  end
-
-  local function drawTrumpet(o)
-    drawTrumpetAt(o.x, o.y, o.w, o.h, o.angle)
-  end
-
   local function drawMiniTrumpet(x, y, scale, angle)
-    drawTrumpetAt(x, y, KINDS.trumpet.w * scale, KINDS.trumpet.h * scale, angle)
+    local def = KINDS.trumpet
+    love.graphics.setColor(1, 1, 1, 1)
+    draw.img(def.art, x, y, def.w * scale, def.h * scale, 0.5, 0.5, angle or 0)
   end
 
   local function drawPerformer(o)
     local pose = performerPose(o)
-    local art = PERFORMER_ART.poses[pose]
-    local iw, ih = draw.get(art):getDimensions()
-    local w, h = iw * PERFORMER_ART_SCALE, ih * PERFORMER_ART_SCALE
-    local x, y = o.x, o.y
-    local ax, ay = 0.5, 1
-    if pose == 'dragUpper' or pose == 'dragLower' then
-      -- The dragged poses hang from the hand, so pivot around the body.
-      ax, ay = 0.5, 0.5
+    -- While carrying the trumpet, use the combined drawing so the instrument
+    -- follows the body instead of being drawn separately.
+    local joint = o.trumpet and (pose == 'ord' or pose == 'perform')
+    local art, scale, ax, ay
+    if joint then
+      art = TRUMPET_ART.art
+      scale = TRUMPET_ART_SCALE
+      ax, ay = TRUMPET_ART.anchorX, 1
     else
-      -- Everything else stands on the floor at the bottom of its drawing.
+      art = PERFORMER_ART.poses[pose]
+      scale = PERFORMER_ART_SCALE
+      ax = 0.5
+      ay = (pose == 'dragUpper' or pose == 'dragLower') and 0.5 or 1
+    end
+    local iw, ih = draw.get(art):getDimensions()
+    local w, h = iw * scale, ih * scale
+    local x, y = o.x, o.y
+    if ay == 1 then
+      -- Everything not hanging from the hand stands on the floor.
       y = y + o.r
     end
     if pose == 'dizzy' then
@@ -1532,7 +1504,7 @@ return function ()
     local outfit = o.outfit
     love.graphics.setColor(outfit[1], outfit[2], outfit[3], 1)
     draw.img(art, 0, 0, w, h, ax, ay, 0)
-    if o.trumpet and not o.held then
+    if o.trumpet and not joint then
       drawMiniTrumpet(TRUMPET.carryX, o.y - y + TRUMPET.carryY,
         TRUMPET.carryScale, -0.08)
     end
@@ -1560,8 +1532,6 @@ return function ()
   local function drawObjectRaw(o)
     if o.kind == 'performer' then
       drawPerformer(o)
-    elseif o.kind == 'trumpet' then
-      drawTrumpet(o)
     else
       drawProp(o)
     end

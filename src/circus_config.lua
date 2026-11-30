@@ -51,7 +51,8 @@ return {
       friction = 0.18, restitution = 0.82, linearDamping = 0.9,
       angularDamping = 0.9, art = 'props/ball' },
     trumpet = { shape = 'rect', w = 52, h = 24, density = 0.35,
-      friction = 0.8, restitution = 0.05, linearDamping = 0.3 },
+      friction = 0.8, restitution = 0.05, linearDamping = 0.3,
+      art = 'props/trumpet' },
   },
 
   -- Drag -------------------------------------------------------------------
@@ -84,6 +85,12 @@ return {
         tired1 = 'props/performer-tired-1',
         tired2 = 'props/performer-tired-2',
         dizzy = 'props/performer-dizzy',
+      },
+      -- Combined drawing used while the performer carries and plays the
+      -- trumpet. Its body sits on the right, so anchor near the feet there.
+      trumpet = {
+        art = 'props/trumpet-performer',
+        anchorX = 0.734,
       },
     },
     balance = {
