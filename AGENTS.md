@@ -23,8 +23,9 @@ simulation runs at a fixed **240 Hz**.
   a small visual lean and self-right after release.
 - **Trumpet** — one starts on the center plank. A free performer who touches it
   automatically picks it up and plays; grabbing that performer drops it back
-  onto the stage. A trumpet-playing performer can satisfy a wish's trumpet
-  component.
+  onto the stage. Tired or dizzy performers cannot take it, and a performer who
+  becomes tired or dizzy drops it. A trumpet-playing performer can satisfy a
+  wish's trumpet component.
 - **Performers** — scoring causes fatigue equal to 1.2× the current spotlight
   spawn interval (so fatigue shortens as the show speeds up). A closing speed
   of at least 720 px/s along the normal at a collision point causes 8 s of
