@@ -91,6 +91,8 @@ return function ()
   local EGG_ART_W, EGG_ART_H = draw.get(EGG.art):getDimensions()
   local EGG_DRAW_H = EGG.artHeight
   local EGG_DRAW_W = EGG_ART_W * EGG_DRAW_H / EGG_ART_H
+  local HUD_EGG_H = 28
+  local HUD_EGG_W = EGG_ART_W * HUD_EGG_H / EGG_ART_H
 
   local resetToTitle
 
@@ -1968,32 +1970,22 @@ return function ()
   ---------------------------------------------------------------------------
   -- UI
 
-  local function drawEggIcon(x, y, filled, scale)
-    scale = scale or 1
-    local rx, ry = 8 * scale, 11 * scale
-    if filled then
-      love.graphics.setColor(0.72, 0.82, 0.42, 1)
-      love.graphics.ellipse('fill', x, y, rx, ry)
-      love.graphics.setColor(0.10, 0.10, 0.10, 1)
-      love.graphics.setLineWidth(1)
-      love.graphics.ellipse('line', x, y, rx, ry)
-    else
-      love.graphics.setColor(0.42, 0.42, 0.44, 0.9)
-      love.graphics.setLineWidth(2)
-      love.graphics.ellipse('line', x, y, rx, ry)
-    end
-  end
-
   local function drawHUD()
     love.graphics.setFont(font(38))
-    love.graphics.setColor(0.10, 0.10, 0.12, 1)
-    love.graphics.print(tostring(score), 38, 34)
+    love.graphics.setColor(1, 1, 1, 1)
+    love.graphics.print(tostring(score), 56, 42)
 
     for i = 1, EGG_MAX do
-      local ex = W - 40 - (EGG_MAX - i) * 30
+      local ex = W - 62 - (EGG_MAX - i) * 30
       local wob = math.sin(now * 40 + i) * 3 * eggShake
-      drawEggIcon(ex, 52 + wob, i <= eggs, 1.15)
+      if i <= eggs then
+        love.graphics.setColor(1, 1, 1, 1)
+      else
+        love.graphics.setColor(0.18, 0.16, 0.20, 0.42)
+      end
+      draw.img(EGG.art, ex, 60 + wob, HUD_EGG_W, HUD_EGG_H, 0.5, 0.5)
     end
+    love.graphics.setColor(1, 1, 1, 1)
   end
 
   local function drawFloats()
