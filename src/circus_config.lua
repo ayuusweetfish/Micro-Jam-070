@@ -262,6 +262,8 @@ return {
     spawnMax = 28,
     retry = 2.5,
     initialTimer = 6.5,
+    enterTime = 0.55,
+    enterSlide = 280,
     leaveTime = 0.6,
     leaveSlide = 110,
     previewScale = 0.9,
@@ -298,6 +300,7 @@ return {
     startDelay = 1,
     -- Relative size of the 100x132 hint hand sprites.
     handScale = 0.65,
+    handFade = 0.22,
     wait = 2,
     warn = 5,
     freezeAt = 3,

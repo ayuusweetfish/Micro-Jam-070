@@ -35,6 +35,12 @@ local SCOREBOARD = {
   art = 'scoreboard', x = 0, y = 0,
   scoreX = 242, scoreY = 109, scoreSize = 42,
 }
+local HUD = {
+  -- Sit clear of the tent frame at the top of the screen.
+  eggY = 74,
+  slideTime = 0.55,
+  slideDist = 240,
+}
 local RULES = {
   art = 'scoring', h = 720, y = 360,
   button = 'start', buttonY = 584, buttonScale = 2 / 3,
@@ -133,6 +139,7 @@ return function ()
   local eggs = 0
   local eggShake = 0
   local titleRise = 2
+  local hudSlide = 0
   local overTimer = 0
 
   local objects = {}
@@ -438,10 +445,14 @@ return function ()
 
   local function staffPose(h)
     local outDir = h.side == 'left' and -1 or 1
+    local enterP = clamp(h.age / STAGEHAND.enterTime, 0, 1)
+    enterP = 1 - (1 - enterP) ^ 2
     local leaveP = h.leaving and (1 - h.leaveTimer / STAGEHAND.leaveTime) or 0
     local artX = h.side == 'right' and STAGEHAND.art.rightX
       or STAGEHAND.art.canvas - STAGEHAND.art.rightX
-    return artX * ART_SX + outDir * leaveP * STAGEHAND.leaveSlide,
+    local off = (1 - enterP) * STAGEHAND.enterSlide
+      + leaveP * STAGEHAND.leaveSlide
+    return artX * ART_SX + outDir * off,
       STAGEHAND.art.bottomY * ART_SY, outDir
   end
 
@@ -1192,6 +1203,7 @@ return function ()
     eggs = 0
     eggShake = 0
     titleRise = 2
+    hudSlide = 0
     overTimer = 0
     confirmBtn.enabled = false
     closeBtn.enabled = false
@@ -1217,6 +1229,7 @@ return function ()
     eggShake = 0
     overTimer = 0
     titleRise = showCover and 0 or COVER.slideTime
+    hudSlide = 0
     spots = {}
     tutorialSpot = nil
     spotSpawnTimer = SPOT.firstDelay
@@ -1719,6 +1732,9 @@ return function ()
 
   local function updatePlaying(dt)
     if titleRise < 1.2 then titleRise = titleRise + dt end
+    if titleRise >= COVER.slideTime then
+      hudSlide = math.min(1, hudSlide + dt / HUD.slideTime)
+    end
     updatePerformers(dt)
     updatePhysics(dt)
     if state ~= 'playing' then return end
@@ -2159,62 +2175,78 @@ return function ()
     draw.img(sprite, x, y, iw * scale, ih * scale)
   end
 
-  -- Start each hint hand at the beginning of its loop, not at whatever phase
-  -- the global clock happens to be in. The key also restarts it when the
-  -- hand disappears for a moment and comes back.
-  local hintHand = { key = nil, t0 = 0 }
+  -- Start each hint hand at the beginning of its loop, and fade it in and out
+  -- when the hint begins and ends instead of popping.
+  local hintHand = {
+    key = nil, t0 = 0, alpha = 0, shown = false,
+    x1 = 0, y1 = 0, x2 = 0, y2 = 0, period = 1.7,
+  }
 
-  local function drawHintHand(key, x1, y1, x2, y2, period)
-    period = period or 1.7
+  local function showHintHand(key, x1, y1, x2, y2, period)
     if hintHand.key ~= key then
       hintHand.key = key
       hintHand.t0 = now
     end
-    local cycle = ((now - hintHand.t0) % period) / period
+    hintHand.x1, hintHand.y1 = x1, y1
+    hintHand.x2, hintHand.y2, hintHand.period = x2, y2, period
+    hintHand.shown = true
+  end
+
+  local function updateHintHand()
+    hintHand.shown = false
+    if tutorial and tutorial.phase == 'offer' then
+      local h = stagehands[1]
+      if not dragging and h then
+        local bx, by = bubbleCenter(h)
+        showHintHand('offer', bx, by + 10,
+          TUTORIAL.drop.x, TUTORIAL.drop.y, 1.7)
+      end
+    elseif tutorial and tutorial.phase == 'warn' and tutorial.frozen
+      and not tutorial.inside then
+      local p, spot = tutorialPerformer(), tutorialSpot
+      if p and spot then
+        showHintHand('warn', p.x, p.y - 20, spot.x, spot.y, 1.4)
+      end
+    end
+    local fade = STEP / TUTORIAL.handFade
+    if hintHand.shown then
+      hintHand.alpha = math.min(1, hintHand.alpha + fade)
+    else
+      hintHand.alpha = math.max(0, hintHand.alpha - fade)
+      if hintHand.alpha == 0 then hintHand.key = nil end
+    end
+  end
+
+  local function drawHintHand()
+    if hintHand.alpha <= 0 then return end
+    local cycle = ((now - hintHand.t0) % hintHand.period) / hintHand.period
     local t = math.min(1, cycle / 0.6)
     local ease = t * t * (3 - 2 * t)
-    local alpha = math.min(1, cycle / 0.08)
+    local alpha = hintHand.alpha * math.min(1, cycle / 0.08)
     if cycle > 0.72 then
       alpha = alpha * math.max(0, 1 - (cycle - 0.72) / 0.28)
     end
     love.graphics.setColor(1, 0.86, 0.45, 0.55 * alpha)
     love.graphics.setLineWidth(2)
-    love.graphics.circle('line', x2, y2, 16 + math.sin(now * 5) * 4)
+    love.graphics.circle('line', hintHand.x2, hintHand.y2,
+      16 + math.sin(now * 5) * 4)
     -- Grab while carrying, then open the hand at the destination.
     local sprite = cycle < 0.6 and 'hand-grab' or 'hand-open'
     drawHand(sprite,
-      x1 + (x2 - x1) * ease,
-      y1 + (y2 - y1) * ease + math.sin(now * 9) * 2,
+      hintHand.x1 + (hintHand.x2 - hintHand.x1) * ease,
+      hintHand.y1 + (hintHand.y2 - hintHand.y1) * ease
+        + math.sin(now * 9) * 2,
       alpha, TUTORIAL.handScale)
-  end
-
-  local function drawTutorialHand()
-    if tutorial == nil then
-      hintHand.key = nil
-      return
-    end
-    local drawn = false
-    if tutorial.phase == 'offer' then
-      local h = stagehands[1]
-      if not dragging and h then
-        local bx, by = bubbleCenter(h)
-        drawHintHand('offer', bx, by + 10, TUTORIAL.drop.x, TUTORIAL.drop.y, 1.7)
-        drawn = true
-      end
-    elseif tutorial.phase == 'warn' and tutorial.frozen and not tutorial.inside then
-      local p = tutorialPerformer()
-      if p and tutorialSpot then
-        drawHintHand('warn', p.x, p.y - 20, tutorialSpot.x, tutorialSpot.y, 1.4)
-        drawn = true
-      end
-    end
-    if not drawn then hintHand.key = nil end
   end
 
   ---------------------------------------------------------------------------
   -- UI
 
   local function drawHUD()
+    -- The HUD waits for the cover to clear, then slides down over the tent
+    -- frame. Drawing it after the background keeps it on top of the frame.
+    love.graphics.push()
+    love.graphics.translate(0, -(1 - hudSlide) ^ 3 * HUD.slideDist)
     love.graphics.setColor(1, 1, 1, 1)
     draw.img(SCOREBOARD.art, SCOREBOARD.x, SCOREBOARD.y, nil, nil, 0, 0)
     printCentered(tostring(score), SCOREBOARD.scoreSize,
@@ -2228,8 +2260,9 @@ return function ()
       else
         love.graphics.setColor(0.18, 0.16, 0.20, 0.42)
       end
-      draw.img(EGG.art, ex, 60 + wob, HUD_EGG_W, HUD_EGG_H, 0.5, 0.5)
+      draw.img(EGG.art, ex, HUD.eggY + wob, HUD_EGG_W, HUD_EGG_H, 0.5, 0.5)
     end
+    love.graphics.pop()
     love.graphics.setColor(1, 1, 1, 1)
   end
 
@@ -2545,6 +2578,7 @@ return function ()
 
   s.update = function ()
     now = now + STEP
+    updateHintHand()
     eggShake = math.max(0, eggShake - STEP * CFG.eggs.shakeRecovery)
     updateFloats(STEP)
     updateEggEffects(STEP)
@@ -2574,7 +2608,7 @@ return function ()
     for i = 1, #stagehands do drawStagehand(stagehands[i]) end
     drawEggShots()
     drawRequestBubbles()
-    if tutorial then drawTutorialHand() end
+    drawHintHand()
     if state ~= 'title' then drawHUD() end
     drawFloats()
 
