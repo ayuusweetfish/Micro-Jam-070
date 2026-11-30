@@ -133,6 +133,7 @@ return function ()
   local requests = {}
   local requestTimer = 0
   local requestSerial = 0
+  local unmetPending = nil
 
   local function rampProgress(duration)
     return clamp(showTime / duration, 0, 1)
@@ -689,6 +690,7 @@ return function ()
       kind = kind, colorIndex = colorIndex, alsoTrumpet = alsoTrumpet,
       slot = slot, serial = requestSerial,
       age = 0, leaving = false, leaveTimer = 0,
+      unmet = false, unmetTimer = 0,
     }
   end
 
@@ -739,7 +741,7 @@ return function ()
   local function checkRequests(stats)
     for i = 1, #requests do
       local r = requests[i]
-      if not r.leaving and wishMet(r, stats) then
+      if not r.leaving and not r.unmet and wishMet(r, stats) then
         r.leaving = true
         r.leaveTimer = REQUEST.fadeOut
         local x, y = requestCenter(r)
@@ -842,19 +844,27 @@ return function ()
     print(string.format('[circus] GAME OVER score=%d', score))
   end
 
-  local function launchEgg(x, y)
+  local function launchEgg(x, y, opts)
     local tx = clamp(
       x + randomRange(-EGG.targetJitterX, EGG.targetJitterX),
       PLAY.x1 + EGG.targetMarginX, PLAY.x2 - EGG.targetMarginX)
     local ty = clamp(
       y - 24 + randomRange(-EGG.targetJitterY, EGG.targetJitterY),
       EGG.targetTop, EGG.targetBottom)
-    local sx = clamp(
-      tx + randomRange(-EGG.launchJitterX, EGG.launchJitterX),
-      90, W - 90)
+    local sx, sy
+    if opts and opts.fromX then
+      -- Unmet wishes spit the egg straight out of their bubble.
+      sx, sy = opts.fromX, opts.fromY
+    else
+      sx = clamp(
+        tx + randomRange(-EGG.launchJitterX, EGG.launchJitterX),
+        90, W - 90)
+      sy = H + 40
+    end
     local shot = {
-      sx = sx, sy = H + 40,
+      sx = sx, sy = sy,
       tx = tx, ty = ty,
+      arc = opts and opts.arc or EGG.flightArc,
       t = 0,
       duration = randomRange(EGG.flightTime[1], EGG.flightTime[2]),
       angle = love.math.random() * math.pi * 2,
@@ -862,16 +872,16 @@ return function ()
     }
     eggShots[#eggShots + 1] = shot
     print(string.format('[circus] egg thrown from %d,%d to %d,%d',
-      sx, H + 40, tx, ty))
+      sx, sy, tx, ty))
     return shot
   end
 
-  local function addEgg(x, y)
+  local function addEgg(x, y, opts)
     if state ~= 'playing' then return end
     eggs = math.min(EGG_MAX, eggs + 1)
     eggShake = 1
     print(string.format('[circus] rotten egg (%d/%d)', eggs, EGG_MAX))
-    local shot = launchEgg(x, y)
+    local shot = launchEgg(x, y, opts)
     if eggs >= EGG_MAX then
       -- Let the last egg fly and splat before the result screen appears.
       shot.final = true
@@ -929,54 +939,77 @@ return function ()
     for i = #requests, 1, -1 do
       local r = requests[i]
       r.age = r.age + dt
-      if r.leaving then
+      if r.unmet then
+        r.unmetTimer = r.unmetTimer - dt
+        if r.unmetTimer <= 0 then
+          local cx, cy = requestCenter(r)
+          table.remove(requests, i)
+          -- Roll the replacement now so it can appear exactly two seconds
+          -- after the egg leaves, even if a random roll needs retries.
+          unmetPending = {
+            slot = r.slot,
+            timer = REQUEST.unmetRespawn,
+            wish = newAudienceRequest(r.slot),
+          }
+          print(string.format(
+            '[circus] wish %d left unmet at %.1fs; egg flies out of its bubble',
+            r.serial, now))
+          addEgg(cx, cy, { fromX = cx, fromY = cy, arc = EGG.bubbleArc })
+        end
+      elseif r.leaving then
         r.leaveTimer = r.leaveTimer - dt
         if r.leaveTimer <= 0 then table.remove(requests, i) end
       end
     end
     if state ~= 'playing' or tutorial then return end
 
+    if unmetPending then
+      unmetPending.timer = unmetPending.timer - dt
+      if unmetPending.wish == nil then
+        unmetPending.wish = newAudienceRequest(unmetPending.slot)
+      end
+      if unmetPending.timer <= 0 then
+        if unmetPending.wish then
+          requests[#requests + 1] = unmetPending.wish
+          printAudienceWish(unmetPending.wish)
+          requestTimer = currentRequestDelay()
+        else
+          requestTimer = REQUEST.retryDelay
+        end
+        unmetPending = nil
+      end
+      return
+    end
+
     requestTimer = requestTimer - dt
     if requestTimer > 0 then return end
 
     local active = 0
     for i = 1, #requests do
-      if not requests[i].leaving then active = active + 1 end
+      local r = requests[i]
+      if not r.leaving and not r.unmet then active = active + 1 end
     end
     if active >= REQUEST.max then
-      -- A full house costs an egg, and the oldest wish is pushed out.
+      -- A full house costs an egg: the oldest wish turns into it, then the
+      -- slot stays empty for a short beat before a fresh wish appears.
       local oldest
       for i = 1, #requests do
         local r = requests[i]
-        if not r.leaving and (oldest == nil or r.serial < oldest.serial) then
+        if not r.leaving and not r.unmet
+          and (oldest == nil or r.serial < oldest.serial) then
           oldest = r
         end
       end
       if oldest then
-        local slot = oldest.slot
-        local cx, cy = requestCenter(oldest)
-        local oldIndex
-        for i = #requests, 1, -1 do
-          if requests[i] == oldest then
-            oldIndex = i
-            table.remove(requests, i)
-          end
-        end
-        local fresh = newAudienceRequest(slot, oldest)
-        if fresh == nil then
-          table.insert(requests, oldIndex or (#requests + 1), oldest)
-          requestTimer = REQUEST.retryDelay
-          print('[circus] no compatible wish for the full house; retrying')
-          return
-        end
-        requests[#requests + 1] = fresh
+        oldest.unmet = true
+        oldest.unmetTimer = REQUEST.unmetMorph
+        requestTimer = REQUEST.unmetMorph + REQUEST.unmetRespawn
         print(string.format(
-          '[circus] %d wishes waiting: wish %d replaced, egg added',
-          REQUEST.max, oldest.serial))
-        printAudienceWish(fresh)
-        addEgg(cx, cy - REQUEST.eggOffset)
+          '[circus] %d wishes waiting at %.1fs: wish %d becomes an egg',
+          REQUEST.max, now, oldest.serial))
+        return
       end
-      requestTimer = currentRequestDelay()
+      requestTimer = REQUEST.retryDelay
       return
     end
 
@@ -1131,6 +1164,7 @@ return function ()
     endingTimer = nil
     requests = {}
     requestTimer = currentRequestDelay()
+    unmetPending = nil
     tutorial = nil
     score = 0
     eggs = 0
@@ -1173,6 +1207,7 @@ return function ()
     requests = {}
     requestTimer = currentRequestDelay()
     requestSerial = 0
+    unmetPending = nil
     performerCount = 0
     stagehandTimer = STAGEHAND.initialTimer
     tutorial = nil
@@ -1842,7 +1877,7 @@ return function ()
       local u = clamp(e.t / e.duration, 0, 1)
       local x = e.sx + (e.tx - e.sx) * u
       local y = e.sy + (e.ty - e.sy) * u
-        - EGG.flightArc * 4 * u * (1 - u)
+        - e.arc * 4 * u * (1 - u)
       love.graphics.setColor(1, 1, 1, 1)
       draw.img(EGG.art, x, y, EGG_DRAW_W, EGG_DRAW_H, 0.5, 0.5,
         e.angle + e.spin * e.t)
@@ -2323,7 +2358,24 @@ return function ()
       love.graphics.setLineWidth(2)
       love.graphics.polygon('line', pts)
 
-      drawRequestIcon(r, 0, 1)
+      if r.unmet then
+        -- The old picture shrinks as the egg takes its place, then the egg
+        -- leaves through the top of the bubble.
+        local p = clamp(1 - r.unmetTimer / REQUEST.unmetMorph, 0, 1)
+        local ease = p * p * (3 - 2 * p)
+        love.graphics.push()
+        local iconScale = 1 - 0.82 * ease
+        love.graphics.scale(iconScale, iconScale)
+        drawRequestIcon(r, 0, 1)
+        love.graphics.pop()
+
+        local eggH = REQUEST.unmetEggHeight * (0.2 + 0.8 * ease)
+        local eggW = eggH * EGG_ART_W / EGG_ART_H
+        love.graphics.setColor(1, 1, 1, math.min(1, p * 3))
+        draw.img(EGG.art, 0, 1, eggW, eggH, 0.5, 0.5, 0)
+      else
+        drawRequestIcon(r, 0, 1)
+      end
 
       love.graphics.pop()
     end

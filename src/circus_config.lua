@@ -242,6 +242,9 @@ return {
     overDelay = 1.0,
     flightTime = { 0.85, 1.15 },
     flightArc = 320,
+    -- An egg released by an unmet wish starts at the bubble and only needs a
+    -- small hop up to the tent wall.
+    bubbleArc = 130,
     flightSpin = 6.5,
     launchJitterX = 180,
     targetJitterX = 70,
@@ -388,7 +391,11 @@ return {
     blackOutfit = { 0.10, 0.10, 0.11 },
     yayOffset = 52,
     yaySize = 20,
-    eggOffset = 28,
+    -- An unmet wish's icon turns into an egg, waits this long, then the egg
+    -- flies out of the bubble. The slot refills this long after the launch.
+    unmetMorph = 1.0,
+    unmetRespawn = 2.0,
+    unmetEggHeight = 42,
   },
 
   -- Trumpet prop and pickup behaviour --------------------------------------

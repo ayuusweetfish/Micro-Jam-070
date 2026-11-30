@@ -55,11 +55,12 @@ default font lacks CJK.
   stagehands can offer another.
 - **Scoring and eggs** — at spotlight resolution, a ready performer scores
   when released. High spots, riding, and playing the trumpet each multiply the
-  score by two. A tired or dizzy performer in the light adds one egg. The egg
-  is thrown from the audience in a parabola and lands as one of three splats on
-  the tent wall; the stain dries dark over a second and brightens again while a
-  real (not warning) spotlight covers it. The result screen waits one second
-  after the fifth egg splats.
+  score by two. A tired or dizzy performer in the light adds one egg. Eggs
+  normally fly in from the audience in a parabola; an egg released by an unmet
+  wish instead leaves its thought bubble and arcs up to the wall. Either way it
+  lands as one of three splats on the tent wall; the stain dries dark over a
+  second and brightens again while a real (not warning) spotlight covers it.
+  The result screen waits one second after the fifth egg splats.
 - **Spotlight** — 8 s warning, 0.9 s lit, then a 0.4 s fade. Each spotlight
   keeps that countdown. Spawns start 9.3 s apart and the spawn frequency
   doubles over 120 s, so multiple spotlights are warning at once later in the
@@ -82,7 +83,9 @@ default font lacks CJK.
   the composable trumpet requirement. A wish pops when a spotlight score
   satisfies it. Generation rejects any wish that would imply (or be implied by)
   an active wish, so no waiting pair is redundant. If five are waiting, the
-  next wish replaces the oldest and adds a rotten egg.
+  next wish turns the oldest bubble into a rotten egg: its icon shrinks as the
+  egg grows for one second, then the egg flies out of the bubble, and the slot
+  refills two seconds after the launch.
 - **Balancing** — balls roll and bounce. A performer can stand on a ball,
   another performer, or the ladder's top platform. A ball or performer support
   is braked toward the surface below it and gets a small sway. A horizontal
