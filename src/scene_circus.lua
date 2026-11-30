@@ -2042,10 +2042,6 @@ return function ()
         love.graphics.setColor(light[1], light[2], light[3], 0.9)
         love.graphics.setLineWidth(2)
         dashedCircle(x, y, r, 30, 0.55)
-        if s.frozen then
-          local hint = s.inside and 'RELEASE IN THE LIGHT' or 'DRAG INTO THE LIGHT'
-          printCentered(hint, 16, x, y - r - 20, light)
-        end
       end
     else
       local a = spotAlpha(s)
