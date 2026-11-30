@@ -88,13 +88,13 @@ return {
         { x = -22.95, y = 0, w = 8, h = 149.2, angle = 0.312 },
         { x = 22.95, y = 0, w = 8, h = 149.2, angle = -0.312 },
       } },
-    -- The base is a heavy, non-tipping stand; the plank is hinged at the
-    -- bolt and its center of mass sits on that bolt so the empty board stays
-    -- level. The bolt/hole art is slightly off the image centre, so the
+    -- The base is a heavy stand that can rotate freely; the plank is hinged
+    -- at the bolt and its center of mass sits on that bolt so the empty board
+    -- stays level. The bolt/hole art is slightly off the image centre, so the
     -- joint offsets below align the two drawings when the board is level.
     seesawbase = { shape = 'compound', w = 120, h = 66, density = 3,
       friction = 1.1, restitution = 0.05, linearDamping = 0.2,
-      fixedRotation = true, art = 'props/seesaw-base',
+      art = 'props/seesaw-base',
       pivotX = -4, pivotY = -20.9, grabBounds = true,
       parts = {
         { x = 0, y = 27.7, w = 112.8, h = 10.6 },

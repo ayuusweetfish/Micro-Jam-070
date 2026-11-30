@@ -222,7 +222,6 @@ return function ()
     o.fixture = o.fixtures[1]
     o.body:setLinearDamping(def.linearDamping)
     if def.angularDamping then o.body:setAngularDamping(def.angularDamping) end
-    if def.fixedRotation then o.body:setFixedRotation(true) end
     if def.centerX then
       -- A seesaw board balances on its bolt even though the hole in the art
       -- is not at the image centre.
@@ -294,8 +293,8 @@ return function ()
     return o
   end
 
-  -- The base stays upright and can be dragged as a whole; the plank only
-  -- follows its hinge (it is not grabbable itself).
+  -- The base can be dragged as a whole; the plank only follows its hinge
+  -- (it is not grabbable itself).
   local function addSeesaw(x)
     local baseDef = KINDS.seesawbase
     local plankDef = KINDS.seesawplank
