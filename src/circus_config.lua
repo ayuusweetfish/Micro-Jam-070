@@ -300,7 +300,10 @@ return {
     startDelay = 1,
     -- Relative size of the 100x132 hint hand sprites.
     handScale = 0.65,
-    handFade = 0.22,
+    -- Wait for the hint moment to settle before the hand appears.
+    handDelay = 0.5,
+    handFadeIn = 0.6,
+    handFadeOut = 0.22,
     wait = 2,
     warn = 5,
     freezeAt = 3,

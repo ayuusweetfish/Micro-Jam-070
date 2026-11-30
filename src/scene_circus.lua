@@ -44,6 +44,8 @@ local HUD = {
 local RULES = {
   art = 'scoring', h = 720, y = 360,
   button = 'start', buttonY = 584, buttonScale = 2 / 3,
+  -- Slide the poster in and out of the top; hold a beat after it fades.
+  slideTime = 0.5, dim = 0.72, dimIn = 0.3, hold = 0.5,
 }
 local RESULT = {
   art = 'result', h = 600, top = 0, slideTime = 0.5,
@@ -152,7 +154,9 @@ return function ()
   local spots = {}
   local tutorialSpot = nil
   local tutorial = nil
+  local rules = nil
   local finishTutorial
+  local closeRules
   local world = nil
   local floorFixture
   local showTime = 0
@@ -194,7 +198,7 @@ return function ()
   confirmBtn.enabled = false
 
   local closeBtn = button(draw.get(RULES.button), function ()
-    if finishTutorial then finishTutorial() end
+    if closeRules then closeRules() end
   end)
   closeBtn.x = W / 2
   closeBtn.y = RULES.buttonY
@@ -1199,6 +1203,7 @@ return function ()
     requestTimer = currentRequestDelay()
     unmetPending = nil
     tutorial = nil
+    rules = nil
     score = 0
     eggs = 0
     eggShake = 0
@@ -1246,6 +1251,7 @@ return function ()
     performerCount = 0
     stagehandTimer = STAGEHAND.initialTimer
     tutorial = nil
+    rules = nil
     closeBtn.enabled = false
 
     if not tutorialSeen then
@@ -1270,6 +1276,14 @@ return function ()
     tutorialSeen = true
     print('[circus] tutorial complete')
     startGame(false)
+  end
+
+  closeRules = function ()
+    if tutorial == nil or tutorial.phase ~= 'rules' or rules == nil
+      or rules.closing then return end
+    rules.closing = true
+    rules.t = 0
+    closeBtn.enabled = false
   end
 
   local function beginDrag(o, x, y)
@@ -1725,6 +1739,14 @@ return function ()
       end
       if tutorial.t >= TUTORIAL.resultDelay then
         tutorial.phase = 'rules'
+        rules = { t = 0, closing = false }
+      end
+    elseif tutorial.phase == 'rules' then
+      rules.t = rules.t + dt
+      if rules.closing then
+        -- Let the screen finish sliding and fading out, then wait a beat.
+        if rules.t >= RULES.slideTime + RULES.hold then finishTutorial() end
+      elseif rules.t >= RULES.slideTime then
         closeBtn.enabled = true
       end
     end
@@ -2175,10 +2197,10 @@ return function ()
     draw.img(sprite, x, y, iw * scale, ih * scale)
   end
 
-  -- Start each hint hand at the beginning of its loop, and fade it in and out
-  -- when the hint begins and ends instead of popping.
+  -- The hand waits for the hint moment to settle, fades in slowly, and fades
+  -- out quickly when the hint goes away.
   local hintHand = {
-    key = nil, t0 = 0, alpha = 0, shown = false,
+    key = nil, t0 = 0, alpha = 0, delay = 0, triggered = false, shown = false,
     x1 = 0, y1 = 0, x2 = 0, y2 = 0, period = 1.7,
   }
 
@@ -2196,7 +2218,7 @@ return function ()
     hintHand.shown = false
     if tutorial and tutorial.phase == 'offer' then
       local h = stagehands[1]
-      if not dragging and h then
+      if not dragging and h and h.age >= STAGEHAND.enterTime then
         local bx, by = bubbleCenter(h)
         showHintHand('offer', bx, by + 10,
           TUTORIAL.drop.x, TUTORIAL.drop.y, 1.7)
@@ -2208,11 +2230,24 @@ return function ()
         showHintHand('warn', p.x, p.y - 20, spot.x, spot.y, 1.4)
       end
     end
-    local fade = STEP / TUTORIAL.handFade
+
     if hintHand.shown then
-      hintHand.alpha = math.min(1, hintHand.alpha + fade)
+      if not hintHand.triggered then
+        hintHand.triggered = true
+        hintHand.delay = TUTORIAL.handDelay
+      end
+      hintHand.delay = math.max(0, hintHand.delay - STEP)
+      if hintHand.delay == 0 then
+        -- Restart the travel loop as the hand starts to appear.
+        if hintHand.alpha == 0 then hintHand.t0 = now end
+        hintHand.alpha = math.min(1,
+          hintHand.alpha + STEP / TUTORIAL.handFadeIn)
+      end
     else
-      hintHand.alpha = math.max(0, hintHand.alpha - fade)
+      hintHand.triggered = false
+      hintHand.delay = 0
+      hintHand.alpha = math.max(0,
+        hintHand.alpha - STEP / TUTORIAL.handFadeOut)
       if hintHand.alpha == 0 then hintHand.key = nil end
     end
   end
@@ -2450,12 +2485,28 @@ return function ()
   end
 
   local function drawRules()
-    love.graphics.setColor(0, 0, 0, 0.72)
-    love.graphics.rectangle('fill', 0, 0, W, H)
-
+    if rules == nil then return end
+    local p = clamp(rules.t / RULES.slideTime, 0, 1)
+    local offset, dim
+    if rules.closing then
+      local e = p * p
+      offset = -e * RULES.h
+      dim = RULES.dim * (1 - p)
+    else
+      local e = 1 - (1 - p) ^ 3
+      offset = -(1 - e) * RULES.h
+      dim = RULES.dim * math.min(1, rules.t / RULES.dimIn)
+    end
+    if dim > 0 then
+      love.graphics.setColor(0, 0, 0, dim)
+      love.graphics.rectangle('fill', 0, 0, W, H)
+    end
+    love.graphics.push()
+    love.graphics.translate(0, offset)
     love.graphics.setColor(1, 1, 1, 1)
     draw.img(RULES.art, W / 2, RULES.y, RULES_W, RULES.h)
     closeBtn:draw()
+    love.graphics.pop()
   end
 
   ---------------------------------------------------------------------------
