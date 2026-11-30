@@ -65,7 +65,9 @@ return {
     ball = { shape = 'circle', r = 28, density = 0.9,
       friction = 0.18, restitution = 0.82, linearDamping = 0.9,
       angularDamping = 0.9, art = 'props/ball' },
-    trumpet = { shape = 'rect', w = 52, h = 24, density = 0.35,
+    -- The loose prop is drawn from this art at collider size. The held
+    -- version lives in the combined performer art and is trimmed there.
+    trumpet = { shape = 'rect', w = 58, h = 27, density = 0.35,
       friction = 0.8, restitution = 0.05, linearDamping = 0.3,
       art = 'props/trumpet' },
     -- The stool art is a seat on two visible legs, so the collider is a seat
@@ -368,11 +370,11 @@ return {
   -- Trumpet prop and pickup behaviour --------------------------------------
   trumpet = {
     pickupCooldown = 0.4,
-    dropOffset = 52,
+    dropOffset = 56,
     dropYOffset = -8,
     carryX = 15,
     carryY = -20,
-    carryScale = 0.62,
+    carryScale = 0.54,
   },
 
   -- Colors ----------------------------------------------------------------
@@ -400,6 +402,6 @@ return {
     { 'performer', 915, FLOOR_Y - 24 },
     { 'bigcrate', 1020, FLOOR_Y - 62 },
     { 'plank', 1020, FLOOR_Y - 132 },
-    { 'trumpet', 1020, FLOOR_Y - 152 },
+    { 'trumpet', 1020, FLOOR_Y - 153.5 },
   },
 }
