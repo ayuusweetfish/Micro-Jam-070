@@ -788,7 +788,6 @@ return function ()
     if state ~= 'playing' then return end
     eggs = math.min(EGG_MAX, eggs + 1)
     eggShake = 1
-    addFloat('EGG +1', x, y, C.egg, 24)
     launchEgg(x, y)
     print(string.format('[circus] rotten egg (%d/%d)', eggs, EGG_MAX))
     if eggs >= EGG_MAX then triggerGameOver() end
@@ -1150,7 +1149,6 @@ return function ()
 
   local function dizzyPerformer(o)
     if o.dizzyTime == 0 then
-      addFloat('DIZZY!', o.x, o.y - 66, C.egg, 24)
       print('[circus] performer knocked dizzy')
     end
     o.dizzyTime = PERFORMER.dizzyTime
