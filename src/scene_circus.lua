@@ -13,7 +13,7 @@ local FLOOR_Y = CFG.floorY
 local PLAY = CFG.play
 local GRAVITY = CFG.gravity
 local KINDS = CFG.kinds
-local OUTFITS = CFG.outfits
+local OUTFIT_COUNT = CFG.performer.outfits
 local C = CFG.colors
 local PHYSICS = CFG.physics
 local DRAG = CFG.drag
@@ -80,10 +80,10 @@ return function ()
   local STAFF_H = STAGEHAND.art.height * ART_SY
   local PERFORMER_ART_H = PERFORMER_ART.height
   local PERFORMER_ART_SCALE = PERFORMER_ART_H
-    / select(2, draw.get(PERFORMER_ART.poses.ord):getDimensions())
+    / select(2, draw.get(string.format(PERFORMER_ART.poses.ord, 1)):getDimensions())
   local TRUMPET_ART = PERFORMER_ART.trumpet
   local TRUMPET_ART_SCALE = PERFORMER_ART_H
-    / select(2, draw.get(TRUMPET_ART.art):getDimensions())
+    / select(2, draw.get(string.format(TRUMPET_ART.art, 1)):getDimensions())
 
   local resetToTitle
 
@@ -260,9 +260,8 @@ return function ()
         o.outfitIndex = outfitIndex
       else
         performerCount = performerCount + 1
-        o.outfitIndex = (performerCount - 1) % #OUTFITS + 1
+        o.outfitIndex = (performerCount - 1) % OUTFIT_COUNT + 1
       end
-      o.outfit = OUTFITS[o.outfitIndex]
       o.fatigueTime = 0
       o.dizzyTime = 0
       o.performTime = 0
@@ -529,7 +528,7 @@ return function ()
       if o.kind == 'performer' and o.outfitIndex then present[o.outfitIndex] = true end
     end
     local available, untaken = {}, {}
-    for i = 1, #OUTFITS do
+    for i = 1, OUTFIT_COUNT do
       if present[i] then
         available[#available + 1] = i
         local taken = false
@@ -544,7 +543,7 @@ return function ()
     end
     local pool = #untaken > 0 and untaken or available
     if #pool == 0 then
-      for i = 1, #OUTFITS do pool[#pool + 1] = i end
+      for i = 1, OUTFIT_COUNT do pool[#pool + 1] = i end
     end
     return pool[love.math.random(1, #pool)]
   end
@@ -1481,12 +1480,13 @@ return function ()
     -- follows the body instead of being drawn separately.
     local joint = o.trumpet and (pose == 'ord' or pose == 'perform')
     local art, scale, ax, ay
+    local outfitIndex = o.outfitIndex or 1
     if joint then
-      art = TRUMPET_ART.art
+      art = string.format(TRUMPET_ART.art, outfitIndex)
       scale = TRUMPET_ART_SCALE
       ax, ay = TRUMPET_ART.anchorX, 1
     else
-      art = PERFORMER_ART.poses[pose]
+      art = string.format(PERFORMER_ART.poses[pose], outfitIndex)
       scale = PERFORMER_ART_SCALE
       ax = 0.5
       ay = (pose == 'dragUpper' or pose == 'dragLower') and 0.5 or 1
@@ -1505,8 +1505,7 @@ return function ()
     love.graphics.push()
     love.graphics.translate(x, y)
     love.graphics.rotate(o.lean or 0)
-    local outfit = o.outfit
-    love.graphics.setColor(outfit[1], outfit[2], outfit[3], 1)
+    love.graphics.setColor(1, 1, 1, 1)
     draw.img(art, 0, 0, w, h, ax, ay, 0)
     if o.trumpet and not joint then
       drawMiniTrumpet(TRUMPET.carryX, o.y - y + TRUMPET.carryY,
@@ -1862,12 +1861,11 @@ return function ()
     end
   end
 
-  local function drawMiniPerformer(x, y, scale, outfit)
-    outfit = outfit or OUTFITS[1]
+  local function drawMiniPerformer(x, y, scale, outfitIndex)
     love.graphics.push()
     love.graphics.translate(x, y)
     love.graphics.scale(scale)
-    drawPerformer({ x = 0, y = 0, r = 24, outfit = outfit,
+    drawPerformer({ x = 0, y = 0, r = 24, outfitIndex = outfitIndex or 1,
       lean = 0, angle = 0, seed = 0, fatigueTime = 0, dizzyTime = 0,
       held = false })
     love.graphics.pop()
@@ -1904,8 +1902,11 @@ return function ()
       love.graphics.circle('fill', 0, 2, 14)
     end
 
-    -- Uncolored wishes use black actors; a requested color tints one actor.
-    local accent = r.colorIndex and OUTFITS[r.colorIndex] or REQUEST.blackOutfit
+    -- The artwork itself carries the outfit color; uncolored wishes use the
+    -- default outfit and composite support actors use another one.
+    local accent = r.colorIndex or 1
+    local support = accent % OUTFIT_COUNT + 1
+    local support2 = support % OUTFIT_COUNT + 1
 
     if r.kind == 'color' then
       drawMiniPerformer(0, 6, 0.60, accent)
@@ -1931,13 +1932,13 @@ return function ()
       love.graphics.line(-19, -3, -14, 3)
     elseif r.kind == 'duo' then
       drawMiniPerformer(-12, 8, 0.46, accent)
-      drawMiniPerformer(12, 8, 0.46, REQUEST.blackOutfit)
+      drawMiniPerformer(12, 8, 0.46, support)
     elseif r.kind == 'stack2' then
-      drawMiniPerformer(0, 11, 0.45, REQUEST.blackOutfit)
+      drawMiniPerformer(0, 11, 0.45, support)
       drawMiniPerformer(0, -11, 0.45, accent)
     elseif r.kind == 'stack3' then
-      drawMiniPerformer(0, 16, 0.34, REQUEST.blackOutfit)
-      drawMiniPerformer(0, 0, 0.34, REQUEST.blackOutfit)
+      drawMiniPerformer(0, 16, 0.34, support)
+      drawMiniPerformer(0, 0, 0.34, support2)
       drawMiniPerformer(0, -16, 0.34, accent)
     end
 

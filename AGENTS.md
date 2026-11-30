@@ -32,7 +32,10 @@ simulation runs at a fixed **240 Hz**.
   of at least 720 px/s along the normal at a collision point causes 8 s of
   dizziness. Picking up a performer also makes them dizzy until they are
   released and touch the floor or another object. Fatigue and timed dizziness
-  recover independently of this. The TIRED label is currently blue.
+  recover independently of this. The TIRED label is currently blue. Each of
+  the four outfits has a complete sprite set (`props/performer-N-*`, plus the
+  matching `props/trumpet-performer-N`); drawing selects the set by
+  `outfitIndex` and does not tint it.
 - **Scoring and eggs** — at spotlight resolution, a ready performer scores
   when released. High spots, riding, and playing the trumpet each multiply the
   score by two. A tired or dizzy performer in the light adds one egg.
@@ -51,8 +54,9 @@ simulation runs at a fixed **240 Hz**.
   performers at once (0.5), a two-performer stack (0.25), or a three-performer
   stack (0.1). Every non-color wish has a 25% chance to also require a specific
   outfit color, and every wish has a 1/8 chance to also require playing the
-  trumpet. Wish actors are drawn black unless a color is required, in which
-  case the requested actor is tinted that color; a small trumpet badge marks
+  trumpet. Wish actors show the outfit artwork directly: uncolored wishes use
+  the default outfit, a color wish uses the requested outfit, and supporting
+  actors in a composite wish use other outfits. A small trumpet badge marks
   the composable trumpet requirement. A wish pops when a spotlight score
   satisfies it. Generation rejects any wish that would imply (or be implied by)
   an active wish, so no waiting pair is redundant. If five are waiting, the
@@ -64,7 +68,7 @@ simulation runs at a fixed **240 Hz**.
 - **Stagehands** — offer props in bubbles for 30 s, including a double-size
   crate. A prop becomes collidable as soon as its full shape fits on stage
   without overlapping another body. Releasing a preview early returns it to
-  the stagehand. A performer keeps the outfit color shown in the bubble.
+  the stagehand. A performer keeps the outfit index shown in the bubble.
 
 ## Run / build / test
 

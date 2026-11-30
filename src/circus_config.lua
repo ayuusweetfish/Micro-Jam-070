@@ -67,6 +67,8 @@ return {
 
   -- Performers -------------------------------------------------------------
   performer = {
+    -- Every outfit has its own complete sprite set, selected by this index.
+    outfits = 4,
     selfRightFrequency = 5,
     selfRightDamping = 0.8,
     fatigueIntervalMultiplier = 1.2,
@@ -78,19 +80,20 @@ return {
       -- image keeps the actor the same size when the artwork is replaced.
       height = 72,
       performTime = 1.2,
+      -- The outfit index fills in the first %d placeholder.
       poses = {
-        ord = 'props/performer-ord',
-        dragUpper = 'props/performer-drag-1',
-        dragLower = 'props/performer-drag-2',
-        perform = 'props/performer-perform',
-        tired1 = 'props/performer-tired-1',
-        tired2 = 'props/performer-tired-2',
-        dizzy = 'props/performer-dizzy',
+        ord = 'props/performer-%d-ord',
+        dragUpper = 'props/performer-%d-drag-1',
+        dragLower = 'props/performer-%d-drag-2',
+        perform = 'props/performer-%d-perform',
+        tired1 = 'props/performer-%d-tired-1',
+        tired2 = 'props/performer-%d-tired-2',
+        dizzy = 'props/performer-%d-dizzy',
       },
       -- Combined drawing used while the performer carries and plays the
       -- trumpet. Its body sits on the right, so anchor near the feet there.
       trumpet = {
-        art = 'props/trumpet-performer',
+        art = 'props/trumpet-performer-%d',
         anchorX = 0.734,
       },
     },
@@ -272,7 +275,7 @@ return {
     carryScale = 0.62,
   },
 
-  -- Colors and outfits -----------------------------------------------------
+  -- Colors ----------------------------------------------------------------
   colors = {
     gold = { 1.00, 0.79, 0.30 },
     egg = { 0.68, 0.80, 0.38 },
@@ -281,13 +284,6 @@ return {
     gray = { 0.60, 0.60, 0.62 },
     blue = { 0.40, 0.70, 1.00 },
   },
-  outfits = {
-    { 0.82, 0.17, 0.22 },
-    { 0.10, 0.54, 0.60 },
-    { 0.58, 0.26, 0.66 },
-    { 0.88, 0.54, 0.10 },
-  },
-
   -- Opening arrangement ----------------------------------------------------
   openingProps = {
     { 'crate', 300, FLOOR_Y - 31 },

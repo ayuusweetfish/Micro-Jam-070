@@ -45,7 +45,7 @@ return function (complete_fn)
     love.graphics.clear(0, 0, 0)
     if prio_done then
       local frame = 1 + math.floor(T / 240 * 24) % 16
-      draw.img('props/performer-dizzy',
+      draw.img('props/performer-1-dizzy',
         W * 0.95, H * 0.9, 92 / 1.5)
       draw.img(string.format('props/ball', frame),
         butterfly_x, butterfly_y, 171 / 1.5)
