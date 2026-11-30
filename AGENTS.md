@@ -41,8 +41,8 @@ simulation runs at a fixed **240 Hz**.
   doubles over 120 s, so multiple spotlights are warning at once later in the
   show. Live spot centers stay at least a quarter of the stage width apart.
   Normal radius is 106 and high radius is 80. The lit area temporarily uses a
-  blue filter mask instead of additive brightening; warning hints use the same
-  blue tint.
+  yellow filter mask instead of additive brightening; warning hints use the same
+  yellow tint.
 - **Audience wishes** — the first wish arrives 15 s after the show starts and
   the interval shrinks to 10 s over 120 s. Wishes appear in one of five
   thought-bubble slots on the apron below the stage. The weighted pool is a

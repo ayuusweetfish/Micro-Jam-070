@@ -207,9 +207,9 @@ return {
     positionTries = 40,
     positionGridStep = 24,
     retryDelay = 0.5,
-    light = { 0.40, 0.70, 1.00 },
-    -- Temporary blue filter mask for the lit area (instead of additive light).
-    filter = { 0.30, 0.55, 1.00 },
+    light = { 1.00, 0.93, 0.60 },
+    -- Warm yellow filter mask for the lit area (instead of additive light).
+    filter = { 1.00, 0.82, 0.30 },
     filterConeAlpha = 0.08,
     filterCircleAlpha = 0.18,
     filterCoreAlpha = 0.06,
