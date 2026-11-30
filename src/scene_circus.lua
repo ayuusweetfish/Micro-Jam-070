@@ -1786,26 +1786,13 @@ return function ()
   ---------------------------------------------------------------------------
   -- Tutorial hints
 
-  local function drawHand(x, y, alpha, scale)
-    love.graphics.push()
-    love.graphics.translate(x, y)
-    love.graphics.scale(scale or 1)
-    love.graphics.setColor(0.05, 0.05, 0.06, 0.45 * alpha)
-    love.graphics.circle('fill', 2, 4, 24)
-    love.graphics.setColor(1, 0.97, 0.84, alpha)
-    love.graphics.rectangle('fill', -12, -4, 25, 26, 10)
-    love.graphics.rectangle('fill', -12, -18, 5.5, 18, 2.75)
-    love.graphics.rectangle('fill', -5.5, -22, 5.5, 22, 2.75)
-    love.graphics.rectangle('fill', 1, -20, 5.5, 20, 2.75)
-    love.graphics.rectangle('fill', 7.5, -15, 5.5, 16, 2.75)
-    love.graphics.push()
-    love.graphics.translate(-13, 8)
-    love.graphics.rotate(-0.75)
-    love.graphics.rectangle('fill', -9, -3.5, 13, 7, 3.5)
-    love.graphics.pop()
-    love.graphics.setColor(0.94, 0.62, 0.20, alpha)
-    love.graphics.rectangle('fill', -12, 18, 25, 5, 2.5)
-    love.graphics.pop()
+  local function drawHand(sprite, x, y, alpha, scale)
+    local iw, ih = draw.get(sprite):getDimensions()
+    -- A pale backing keeps the dark hand readable over the dark stage.
+    love.graphics.setColor(0.99, 0.95, 0.80, 0.30 * alpha)
+    love.graphics.circle('fill', x, y, iw * scale * 0.42)
+    love.graphics.setColor(1, 1, 1, alpha)
+    draw.img(sprite, x, y, iw * scale, ih * scale)
   end
 
   local function drawHintHand(x1, y1, x2, y2, period)
@@ -1820,10 +1807,12 @@ return function ()
     love.graphics.setColor(1, 0.86, 0.45, 0.55 * alpha)
     love.graphics.setLineWidth(2)
     love.graphics.circle('line', x2, y2, 16 + math.sin(now * 5) * 4)
-    drawHand(
+    -- Grab while carrying, then open the hand at the destination.
+    local sprite = cycle < 0.6 and 'hand-grab' or 'hand-open'
+    drawHand(sprite,
       x1 + (x2 - x1) * ease,
       y1 + (y2 - y1) * ease + math.sin(now * 9) * 2,
-      alpha, 1)
+      alpha, TUTORIAL.handScale)
   end
 
   local function drawTutorialHand()

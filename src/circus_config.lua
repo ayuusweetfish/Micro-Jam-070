@@ -190,6 +190,8 @@ return {
   -- Tutorial ---------------------------------------------------------------
   tutorial = {
     startDelay = 1,
+    -- Relative size of the 100x132 hint hand sprites.
+    handScale = 0.65,
     wait = 2,
     warn = 5,
     freezeAt = 3,
