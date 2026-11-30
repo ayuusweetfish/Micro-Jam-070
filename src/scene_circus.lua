@@ -1206,8 +1206,6 @@ return function ()
               * PERFORMER.mount.rideMaxForceGravity)
             p.rideJoint:setMaxTorque(0)
             updateRideTarget(p, 0)
-            local label = b.kind == 'ball' and 'BALL x2' or 'STACK x2'
-            addFloat(label, p.x, p.y - 62, C.mint, 22)
             break
           end
         end
@@ -1778,9 +1776,6 @@ return function ()
     end
     love.graphics.pop()
 
-    love.graphics.setFont(font(13))
-    love.graphics.setColor(0.20, 0.20, 0.22, 1)
-    love.graphics.print('DRAG', bx - 17, by + 62)
     if not h.tutorial then
       local remain = math.max(0, math.ceil(h.life - h.age))
       love.graphics.setFont(font(15))
@@ -1899,7 +1894,6 @@ return function ()
     printCentered('SHOW IS OVER', 48, W / 2, py + 64, C.white, a)
     printCentered('FINAL SCORE', 18, W / 2, py + 122, C.gray, 0.9 * a)
     printCentered(tostring(score), 90, W / 2, py + 188, C.gold, a)
-    printCentered(EGG_MAX .. ' ROTTEN EGGS', 17, W / 2, py + 258, C.egg, 0.9 * a)
     if overTimer > 0.55 then
       love.graphics.setColor(0.93, 0.93, 0.93, 1)
       confirmBtn:draw()
