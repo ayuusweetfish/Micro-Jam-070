@@ -152,6 +152,30 @@ return {
   eggs = {
     max = 5,
     shakeRecovery = 2.2,
+    -- Rotten eggs are thrown from the audience and stick to the tent wall.
+    art = 'props/egg',
+    artHeight = 46,
+    splatArt = {
+      'props/egg-splat-1',
+      'props/egg-splat-2',
+      'props/egg-splat-3',
+    },
+    -- Longest side of a splat, before its small random size variation.
+    splatSize = 90,
+    -- The wall stains dry out over one second, then light up again under a
+    -- real spotlight.
+    splatDark = 0.34,
+    darkenTime = 1.0,
+    brightenTime = 0.18,
+    flightTime = { 0.85, 1.15 },
+    flightArc = 320,
+    flightSpin = 6.5,
+    launchJitterX = 180,
+    targetJitterX = 70,
+    targetJitterY = 40,
+    targetTop = 250,
+    targetBottom = 500,
+    targetMarginX = 70,
   },
 
   -- Stagehand bubbles ------------------------------------------------------

@@ -39,7 +39,10 @@ default font lacks CJK.
   `outfitIndex` and does not tint it.
 - **Scoring and eggs** — at spotlight resolution, a ready performer scores
   when released. High spots, riding, and playing the trumpet each multiply the
-  score by two. A tired or dizzy performer in the light adds one egg.
+  score by two. A tired or dizzy performer in the light adds one egg. The egg
+  is thrown from the audience in a parabola and lands as one of three splats on
+  the tent wall; the stain dries dark over a second and brightens again while a
+  real (not warning) spotlight covers it.
 - **Spotlight** — 8 s warning, 0.9 s lit, then a 0.4 s fade. Each spotlight
   keeps that countdown. Spawns start 9.3 s apart and the spawn frequency
   doubles over 120 s, so multiple spotlights are warning at once later in the

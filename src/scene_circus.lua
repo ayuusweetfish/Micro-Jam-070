@@ -24,7 +24,8 @@ local TUTORIAL = CFG.tutorial
 local SPOT = CFG.spotlight
 local HINT = SPOT.hint
 local REQUEST = CFG.request
-local EGG_MAX = CFG.eggs.max
+local EGG = CFG.eggs
+local EGG_MAX = EGG.max
 local BG = CFG.background
 local COVER = BG.cover
 local TRUMPET = CFG.trumpet
@@ -58,6 +59,10 @@ local function distance(ax, ay, bx, by)
   return math.sqrt(dx * dx + dy * dy)
 end
 
+local function randomRange(lo, hi)
+  return lo + love.math.random() * (hi - lo)
+end
+
 local function isDizzy(o)
   return o.held or o.awaitingLanding or o.dizzyTime > 0
 end
@@ -82,6 +87,9 @@ return function ()
   local TRUMPET_ART = PERFORMER_ART.trumpet
   local TRUMPET_ART_SCALE = PERFORMER_ART_H
     / select(2, draw.get(string.format(TRUMPET_ART.art, 1)):getDimensions())
+  local EGG_ART_W, EGG_ART_H = draw.get(EGG.art):getDimensions()
+  local EGG_DRAW_H = EGG.artHeight
+  local EGG_DRAW_W = EGG_ART_W * EGG_DRAW_H / EGG_ART_H
 
   local resetToTitle
 
@@ -96,6 +104,8 @@ return function ()
   local objects = {}
   local floats = {}
   local stagehands = {}
+  local eggShots = {}
+  local splats = {}
   local dragging = nil
   local spots = {}
   local tutorialSpot = nil
@@ -752,13 +762,79 @@ return function ()
     print(string.format('[circus] GAME OVER score=%d', score))
   end
 
+  local function launchEgg(x, y)
+    local tx = clamp(
+      x + randomRange(-EGG.targetJitterX, EGG.targetJitterX),
+      PLAY.x1 + EGG.targetMarginX, PLAY.x2 - EGG.targetMarginX)
+    local ty = clamp(
+      y - 24 + randomRange(-EGG.targetJitterY, EGG.targetJitterY),
+      EGG.targetTop, EGG.targetBottom)
+    local sx = clamp(
+      tx + randomRange(-EGG.launchJitterX, EGG.launchJitterX),
+      90, W - 90)
+    eggShots[#eggShots + 1] = {
+      sx = sx, sy = H + 40,
+      tx = tx, ty = ty,
+      t = 0,
+      duration = randomRange(EGG.flightTime[1], EGG.flightTime[2]),
+      angle = love.math.random() * math.pi * 2,
+      spin = randomRange(-EGG.flightSpin, EGG.flightSpin),
+    }
+    print(string.format('[circus] egg thrown from %d,%d to %d,%d',
+      sx, H + 40, tx, ty))
+  end
+
   local function addEgg(x, y)
     if state ~= 'playing' then return end
     eggs = math.min(EGG_MAX, eggs + 1)
     eggShake = 1
     addFloat('EGG +1', x, y, C.egg, 24)
+    launchEgg(x, y)
     print(string.format('[circus] rotten egg (%d/%d)', eggs, EGG_MAX))
     if eggs >= EGG_MAX then triggerGameOver() end
+  end
+
+  local function splatIsLit(sp)
+    for i = 1, #spots do
+      local s = spots[i]
+      if (s.phase == 'on' or s.phase == 'fade')
+        and distance(sp.x, sp.y, s.x, s.y)
+          <= s.r + math.min(sp.w, sp.h) * 0.25 then
+        return true
+      end
+    end
+    return false
+  end
+
+  local function updateEggEffects(dt)
+    for i = #eggShots, 1, -1 do
+      local e = eggShots[i]
+      e.t = e.t + dt
+      if e.t >= e.duration then
+        local art = EGG.splatArt[love.math.random(1, #EGG.splatArt)]
+        local iw, ih = draw.get(art):getDimensions()
+        local scale = EGG.splatSize * randomRange(0.88, 1.08)
+          / math.max(iw, ih)
+        splats[#splats + 1] = {
+          art = art, x = e.tx, y = e.ty,
+          w = iw * scale, h = ih * scale,
+          angle = randomRange(-0.25, 0.25),
+          age = 0, bright = 1,
+        }
+        table.remove(eggShots, i)
+        print(string.format('[circus] egg splat at %d,%d', e.tx, e.ty))
+      end
+    end
+
+    for i = 1, #splats do
+      local sp = splats[i]
+      sp.age = sp.age + dt
+      if splatIsLit(sp) then
+        sp.bright = math.min(1, sp.bright + dt / EGG.brightenTime)
+      else
+        sp.bright = math.max(EGG.splatDark, sp.bright - dt / EGG.darkenTime)
+      end
+    end
   end
 
   local function updateRequests(dt)
@@ -960,6 +1036,8 @@ return function ()
     showTime = 0
     stagehands = {}
     floats = {}
+    eggShots = {}
+    splats = {}
     requests = {}
     requestTimer = currentRequestDelay()
     tutorial = nil
@@ -998,6 +1076,8 @@ return function ()
     showTime = 0
     stagehands = {}
     floats = {}
+    eggShots = {}
+    splats = {}
     requests = {}
     requestTimer = currentRequestDelay()
     requestSerial = 0
@@ -1568,6 +1648,32 @@ return function ()
     end
     drawSpotBackdrops()
     if not coverVisible() then drawFrame() end
+  end
+
+  -- Stains live on the tent wall behind the actors. They dry out over time and
+  -- light back up while a real spotlight covers them.
+  local function drawSplats()
+    for i = 1, #splats do
+      local sp = splats[i]
+      local grow = 0.6 + 0.4 * math.min(1, sp.age / 0.12)
+      love.graphics.setColor(sp.bright, sp.bright, sp.bright, 1)
+      draw.img(sp.art, sp.x, sp.y, sp.w * grow, sp.h * grow,
+        0.5, 0.5, sp.angle)
+    end
+    love.graphics.setColor(1, 1, 1, 1)
+  end
+
+  local function drawEggShots()
+    for i = 1, #eggShots do
+      local e = eggShots[i]
+      local u = clamp(e.t / e.duration, 0, 1)
+      local x = e.sx + (e.tx - e.sx) * u
+      local y = e.sy + (e.ty - e.sy) * u
+        - EGG.flightArc * 4 * u * (1 - u)
+      love.graphics.setColor(1, 1, 1, 1)
+      draw.img(EGG.art, x, y, EGG_DRAW_W, EGG_DRAW_H, 0.5, 0.5,
+        e.angle + e.spin * e.t)
+    end
   end
 
   -- Pick the drawing that matches what the performer is doing right now.
@@ -2194,6 +2300,7 @@ return function ()
     now = now + STEP
     eggShake = math.max(0, eggShake - STEP * CFG.eggs.shakeRecovery)
     updateFloats(STEP)
+    updateEggEffects(STEP)
 
     if state == 'playing' then
       updatePlaying(STEP)
@@ -2209,9 +2316,11 @@ return function ()
 
   s.draw = function ()
     drawBackground()
+    drawSplats()
     drawObjects()
     drawSpots()
     for i = 1, #stagehands do drawStagehand(stagehands[i]) end
+    drawEggShots()
     drawRequestBubbles()
     if tutorial then drawTutorialHand() end
     if state ~= 'title' then drawHUD() end
