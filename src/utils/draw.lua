@@ -3,6 +3,20 @@ local imgs = {}
 local img_paths = {}
 local img_data = {}
 
+-- Mipmaps let the large hand-drawn art sample smoothly when it is scaled
+-- down; without them the ink lines alias and read as pixel-art steps.
+-- The feature requires full non-power-of-two support, so keep the plain
+-- bilinear fallback where the renderer cannot provide it.
+local full_npot = love.graphics.getSupported()['fullnpot']
+
+-- Opt-in smooth art sampling: off by default so the very small props keep
+-- their ink contrast. Turn it on before images are loaded (see
+-- circus_config.render.smoothSampling).
+local smooth_sampling = false
+local set_smooth_sampling = function (enabled)
+  smooth_sampling = enabled == true
+end
+
 local imgs_to_load = {}
 local function find_imgs(path)
   local files = love.filesystem.getDirectoryItems('img' .. path)
@@ -37,8 +51,12 @@ for i = 1, #imgs_to_load do
 end
 
 local load_single_image = function (name)
-  local use_mipmaps = false
+  local use_mipmaps = smooth_sampling and full_npot
   local i = love.graphics.newImage(img_data[name], { mipmaps = use_mipmaps })
+  -- Bilinear magnification + trilinear minification when smooth sampling is
+  -- on: the smooth look the brush-style artwork wants at every on-screen size.
+  i:setFilter('linear', 'linear', 1)
+  if use_mipmaps then i:setMipmapFilter('linear') end
   imgs[name] = i
   return i
 end
@@ -49,25 +67,12 @@ local unload_single_image = function (name)
 end
 
 local imgs_to_load_ptr = 0
-local full_npot = love.graphics.getSupported()['fullnpot']
 -- Returns (progress, total, prio_done, name)
 local load_img_step = function ()
   if imgs_to_load_ptr >= #imgs_to_load then return end
   imgs_to_load_ptr = imgs_to_load_ptr + 1
   local name = imgs_to_load[imgs_to_load_ptr]
-  local use_mipmaps = false
   local data = love.image.newImageData(img_paths[name])
-  if use_mipmaps and not full_npot then
-    -- Extend to power-of-two
-    local w, h = data:getDimensions()
-    local ext_w, ext_h = 1, 1
-    while ext_w < w do ext_w = ext_w * 2 end
-    while ext_h < h do ext_h = ext_h * 2 end
-    local ext_data = love.image.newImageData(ext_w, ext_h)
-    ext_data:paste(data, 0, 0, 0, 0, w, h)
-    data:release()
-    data = ext_data
-  end
   img_data[name] = data
   -- XXX: May as well skip if images are large
   load_single_image(name)
@@ -118,6 +123,7 @@ local draw_ = {
   load_img_step = load_img_step,
   load = load_single_image,
   unload = unload_single_image,
+  set_smooth_sampling = set_smooth_sampling,
 
   get = function (name) return imgs[name] end,
   img = img,

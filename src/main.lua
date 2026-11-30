@@ -64,6 +64,13 @@ end
 local audio = require 'utils/audio'
 local bgm, bgm_update
 
+------------ Image sampling ------------
+
+-- Pick the texture sampling before the loading scene creates the images.
+-- See circus_config.render for the opt-in smooth (mipmapped) sampling.
+require('utils/draw').set_smooth_sampling(
+  require('circus_config').render.smoothSampling)
+
 director.set_scene(require('scene_loading')(function ()
   bgm, bgm_update = audio.loop(
     nil, 0,

@@ -28,6 +28,14 @@ return {
     },
   },
 
+  -- Rendering --------------------------------------------------------------
+  -- Mipmapped (trilinear) art sampling: smoother edges and less shimmer when
+  -- the large hand-drawn art is scaled down, at the cost of slightly softer
+  -- ink on the smallest props. Off by default.
+  render = {
+    smoothSampling = false,
+  },
+
   -- Physics ----------------------------------------------------------------
   physics = {
     velocityIterations = 12,
