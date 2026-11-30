@@ -2,6 +2,7 @@
 -- Keep gameplay, timing and layout numbers here; scene_circus.lua holds logic.
 
 local FLOOR_Y = 606
+local BIG_CRATE_H = 124
 
 return {
   -- Stage geometry ---------------------------------------------------------
@@ -35,7 +36,7 @@ return {
       friction = 1.1, restitution = 0.05, linearDamping = 0.2 },
     crate = { shape = 'rect', w = 62, h = 62, density = 0.8,
       friction = 1.1, restitution = 0.05, linearDamping = 0.2 },
-    bigcrate = { shape = 'rect', w = 124, h = 124, density = 0.8,
+    bigcrate = { shape = 'rect', w = 124, h = BIG_CRATE_H, density = 0.8,
       friction = 1.1, restitution = 0.05, linearDamping = 0.2 },
   },
 
@@ -162,6 +163,11 @@ return {
     bottomMargin = 80,
     minYOffset = 30,
     sideMargin = 8,
+    -- Keep live spotlight centers at least this fraction of the stage width apart.
+    minSeparationFactor = 0.25,
+    positionTries = 40,
+    positionGridStep = 24,
+    retryDelay = 0.5,
     light = { 1.0, 0.93, 0.60 },
     hint = {
       rx = 100, ry = 38,
@@ -190,13 +196,16 @@ return {
       { 'color', 0.5 },
       { 'ball', 0.5 },
       { 'high', 0.5 },
+      { 'higher', 0.1 },
       { 'duo', 0.5 },
       { 'stack2', 0.25 },
       { 'stack3', 0.1 },
     },
     colorChance = 0.25,
-    delayStart = { min = 10, max = 15 },
-    delayEnd = { min = 5, max = 10 },
+    highHeight = BIG_CRATE_H,
+    higherHeight = BIG_CRATE_H * 2,
+    delayStart = 15,
+    delayEnd = 10,
     rampTime = 120,
     spawnIn = 0.3,
     fadeOut = 0.4,

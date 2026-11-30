@@ -32,19 +32,20 @@ simulation runs at a fixed **240 Hz**.
 - **Spotlight** — 8 s warning, 0.9 s lit, then a 0.4 s fade. Each spotlight
   keeps that countdown. Spawns start 9.3 s apart and the spawn frequency
   doubles over 120 s, so multiple spotlights are warning at once later in the
-  show. Normal radius is 106 and high radius is 80.
-- **Audience wishes** — the first wish arrives 10–15 s after the show starts;
-  the random interval shrinks to 5–10 s over 120 s. Wishes appear in one of
-  five thought-bubble slots on the apron below the stage. The weighted pool is
-  a specific outfit color (0.5), a performer on a ball (0.5), a high spot
-  (0.5), two performers at once (0.5), a two-performer stack (0.25), or a
-  three-performer stack (0.1). Every non-color wish has a 25% chance to also
-  require a specific outfit color. Wish actors are drawn black unless a color
-  is required, in which case the requested actor is tinted that color.
-  A wish pops when a spotlight score satisfies it. Generation rejects any wish
-  that would imply (or be implied by) an active wish, so no waiting pair is
-  redundant. If five are waiting, the next wish replaces the oldest and adds
-  a rotten egg.
+  show. Live spot centers stay at least a quarter of the stage width apart.
+  Normal radius is 106 and high radius is 80.
+- **Audience wishes** — the first wish arrives 15 s after the show starts and
+  the interval shrinks to 10 s over 120 s. Wishes appear in one of five
+  thought-bubble slots on the apron below the stage. The weighted pool is a
+  specific outfit color (0.5), a performer on a ball (0.5), a performer at
+  big-crate height (0.5), a performer at double big-crate height (0.1), two
+  performers at once (0.5), a two-performer stack (0.25), or a three-performer
+  stack (0.1). Every non-color wish has a 25% chance to also require a specific
+  outfit color. Wish actors are drawn black unless a color is required, in
+  which case the requested actor is tinted that color. A wish pops when a
+  spotlight score satisfies it. Generation rejects any wish that would imply
+  (or be implied by) an active wish, so no waiting pair is redundant. If five
+  are waiting, the next wish replaces the oldest and adds a rotten egg.
 - **Balancing** — balls roll and bounce. A performer can stand on a ball or
   another performer. The support is braked toward the surface below it and
   gets a small sway. A horizontal speed above 200 px/s topples the rider and

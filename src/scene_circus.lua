@@ -130,11 +130,7 @@ return function ()
 
   local function currentRequestDelay()
     local p = rampProgress(REQUEST.rampTime)
-    local minDelay = REQUEST.delayStart.min
-      + (REQUEST.delayEnd.min - REQUEST.delayStart.min) * p
-    local maxDelay = REQUEST.delayStart.max
-      + (REQUEST.delayEnd.max - REQUEST.delayStart.max) * p
-    return minDelay + love.math.random() * (maxDelay - minDelay)
+    return REQUEST.delayStart + (REQUEST.delayEnd - REQUEST.delayStart) * p
   end
 
   local confirmLabel = love.graphics.newText(font(34), 'CONFIRM')
@@ -479,6 +475,7 @@ return function ()
   -- True when satisfying `a` would also satisfy `b`. Avoids redundant wishes.
   local function kindImplies(a, b)
     if a == b then return true end
+    if a == 'higher' and b == 'high' then return true end
     if a == 'stack3' and (b == 'stack2' or b == 'duo') then return true end
     if a == 'stack2' and b == 'duo' then return true end
     return false
@@ -548,9 +545,11 @@ return function ()
       if color then return stats.ballColors[color] == true end
       return anyColor(stats.ballColors)
     elseif r.kind == 'high' then
-      if not stats.high or stats.count == 0 then return false end
-      if color then return stats.colors[color] == true end
-      return true
+      if color then return stats.highColors[color] == true end
+      return anyColor(stats.highColors)
+    elseif r.kind == 'higher' then
+      if color then return stats.higherColors[color] == true end
+      return anyColor(stats.higherColors)
     elseif r.kind == 'duo' then
       if stats.count < 2 then return false end
       if color then return stats.colors[color] == true end
@@ -611,13 +610,47 @@ return function ()
     return lights
   end
 
+  local function spotPositionClear(x, y)
+    local limit = STAGE.w * SPOT.minSeparationFactor
+    local limitSq = limit * limit
+    for i = 1, #spots do
+      local s = spots[i]
+      local dx, dy = x - s.x, y - s.y
+      if dx * dx + dy * dy < limitSq then return false end
+    end
+    return true
+  end
+
+  local function findSpotPosition(r, high)
+    local xMin = PLAY.x1 + r + SPOT.sideMargin
+    local xMax = PLAY.x2 - r - SPOT.sideMargin
+    local yMin = PLAY.y1 + r + SPOT.minYOffset
+    local yMax = high and SPOT.highYMax or PLAY.y2 - SPOT.bottomMargin
+
+    for _ = 1, SPOT.positionTries do
+      local x = love.math.random(xMin, xMax)
+      local y = love.math.random(yMin, yMax)
+      if spotPositionClear(x, y) then return x, y end
+    end
+
+    -- Deterministic fallback if random attempts keep landing near live spots.
+    for y = yMin, yMax, SPOT.positionGridStep do
+      for x = xMin, xMax, SPOT.positionGridStep do
+        if spotPositionClear(x, y) then return x, y end
+      end
+    end
+    return nil
+  end
+
   local function spawnSpot()
     local high = love.math.random() < SPOT.highChance
     local r = high and SPOT.highRadius or SPOT.normalRadius
-    local x = love.math.random(PLAY.x1 + r + SPOT.sideMargin,
-      PLAY.x2 - r - SPOT.sideMargin)
-    local yMax = high and SPOT.highYMax or PLAY.y2 - SPOT.bottomMargin
-    local y = love.math.random(PLAY.y1 + r + SPOT.minYOffset, yMax)
+    local x, y = findSpotPosition(r, high)
+    if x == nil then
+      print('[circus] no room for another spot')
+      return false
+    end
+
     spots[#spots + 1] = {
       phase = 'warn', t = 0,
       warn = SPOT.warn, onDuration = SPOT.onDuration, fadeDuration = SPOT.fadeDuration,
@@ -625,6 +658,7 @@ return function ()
     }
     print(string.format('[circus] spot %s at %d,%d r=%d t=%.1f',
       high and 'HIGH' or 'normal', x, y, r, showTime))
+    return true
   end
 
   local function triggerGameOver()
@@ -741,27 +775,35 @@ return function ()
             local fatigue = currentFatigueDuration()
             o.fatigueTime = fatigue
             print(string.format(
-              '[circus] performer scores %d (high=%s support=%s interval=%.2f fatigue=%.2f)',
+              '[circus] performer scores %d (high=%s support=%s height=%.0f interval=%.2f fatigue=%.2f)',
               mult, tostring(s.high), o.riding and o.riding.kind or 'none',
-              currentSpotInterval(), fatigue))
+              FLOOR_Y - (o.y + o.r), currentSpotInterval(), fatigue))
           end
         end
       end
     end
 
     local stats = {
-      count = #performed, high = s.high, colors = {},
+      count = #performed, colors = {},
       ballColors = {}, stack2Colors = {}, stack3Colors = {},
+      highColors = {}, higherColors = {},
     }
     for i = 1, #performed do
       local p = performed[i]
       local depth = performerStackDepth(p)
+      local height = FLOOR_Y - (p.y + p.r)
       stats.colors[p.outfitIndex] = true
       if p.riding and p.riding.kind == 'ball' then
         stats.ballColors[p.outfitIndex] = true
       end
       if depth >= 2 then stats.stack2Colors[p.outfitIndex] = true end
       if depth >= 3 then stats.stack3Colors[p.outfitIndex] = true end
+      if height >= REQUEST.highHeight then
+        stats.highColors[p.outfitIndex] = true
+      end
+      if height >= REQUEST.higherHeight then
+        stats.higherColors[p.outfitIndex] = true
+      end
     end
     checkRequests(stats)
 
@@ -792,8 +834,11 @@ return function ()
 
     spotSpawnTimer = spotSpawnTimer - dt
     if spotSpawnTimer <= 0 then
-      spawnSpot()
-      spotSpawnTimer = currentSpotInterval()
+      if spawnSpot() then
+        spotSpawnTimer = currentSpotInterval()
+      else
+        spotSpawnTimer = SPOT.retryDelay
+      end
     end
   end
 
@@ -1783,18 +1828,19 @@ return function ()
     love.graphics.push()
     love.graphics.translate(x, y)
 
-    -- A warm halo makes every wish read as "perform here".
-    love.graphics.setColor(1, 0.90, 0.55, 0.14)
-    love.graphics.circle('fill', 0, 2, 23)
-    love.graphics.setColor(1, 0.95, 0.75, 0.20)
-    love.graphics.circle('fill', 0, 2, 14)
+    -- A warm halo makes uncolored wishes read as "perform here". Any wish
+    -- that names an actor color stays circle-free.
+    if r.colorIndex == nil then
+      love.graphics.setColor(1, 0.90, 0.55, 0.14)
+      love.graphics.circle('fill', 0, 2, 23)
+      love.graphics.setColor(1, 0.95, 0.75, 0.20)
+      love.graphics.circle('fill', 0, 2, 14)
+    end
 
     -- Uncolored wishes use black actors; a requested color tints one actor.
     local accent = r.colorIndex and OUTFITS[r.colorIndex] or REQUEST.blackOutfit
 
     if r.kind == 'color' then
-      love.graphics.setColor(accent[1], accent[2], accent[3], 0.30)
-      love.graphics.circle('fill', 0, 3, 19)
       drawMiniPerformer(0, 6, 0.60, accent)
     elseif r.kind == 'ball' then
       drawMiniBall(0, 16, 0.40)
@@ -1807,6 +1853,15 @@ return function ()
       love.graphics.line(-19, 6, -19, -5)
       love.graphics.line(-19, -5, -24, 1)
       love.graphics.line(-19, -5, -14, 1)
+    elseif r.kind == 'higher' then
+      drawMiniCrate(0, 20, 0.18, true)
+      drawMiniCrate(0, -2.32, 0.18, true)
+      drawMiniPerformer(0, -21, 0.27, accent)
+      love.graphics.setColor(1, 0.82, 0.32, 0.95)
+      love.graphics.setLineWidth(2.5)
+      love.graphics.line(-19, 9, -19, -3)
+      love.graphics.line(-19, -3, -24, 3)
+      love.graphics.line(-19, -3, -14, 3)
     elseif r.kind == 'duo' then
       drawMiniPerformer(-12, 8, 0.46, accent)
       drawMiniPerformer(12, 8, 0.46, REQUEST.blackOutfit)
