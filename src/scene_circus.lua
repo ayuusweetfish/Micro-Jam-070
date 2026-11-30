@@ -1818,13 +1818,13 @@ return function ()
     end
 
     local f = font(150)
-    local label = 'GAME'
+    local label = 'What a Circus!'
     local tw = f:getWidth(label)
     love.graphics.setFont(f)
     love.graphics.setColor(0.95, 0.95, 0.95, 1)
     love.graphics.print(label, W / 2 - tw / 2, y)
 
-    printCentered('CIRCUS SPOTLIGHT', 24, W / 2, y + 176, C.gold)
+    printCentered('THE SHOW MUST GO WRONG', 24, W / 2, y + 176, C.gold)
     printCentered('DRAG PROPS WHILE THE STAGE IS DARK', 17, W / 2, y + 208, C.gray)
 
     if state == 'title' then
