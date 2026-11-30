@@ -11,6 +11,13 @@ return {
   hudH = 84,
   gravity = 9.81 * 64,
 
+  -- Backgrounds ------------------------------------------------------------
+  -- One image per beat: title, two curtain-opening beats, then the show.
+  background = {
+    sequence = { 'bg-intro-1', 'bg-intro-2', 'bg-intro-3', 'bg' },
+    step = 0.6,
+  },
+
   -- Physics ----------------------------------------------------------------
   physics = {
     velocityIterations = 12,
@@ -101,13 +108,18 @@ return {
     leaveTime = 0.6,
     leaveSlide = 110,
     previewScale = 0.62,
-    bubbleX = { left = 150, right = 1130 },
-    bubbleY = 360,
-    bubbleW = 150,
-    bubbleH = 130,
-    bubbleReach = 42,
-    baseX = { left = 88, right = 1192 },
-    footY = FLOOR_Y,
+    bubbleReach = 60,
+    -- The stagehands are sprites from a 1920x1080 art board. The right
+    -- sprite is anchored by its bottom-right corner; the left one mirrors it.
+    art = {
+      canvas = 1920,
+      width = 360,
+      height = 600,
+      rightX = 1876,
+      bottomY = 806,
+      bubbleX = 137.5,
+      bubbleY = 148,
+    },
     propWeights = {
       { 'performer', 30 },
       { 'ball', 9 },

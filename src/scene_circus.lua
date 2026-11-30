@@ -25,6 +25,7 @@ local SPOT = CFG.spotlight
 local HINT = SPOT.hint
 local REQUEST = CFG.request
 local EGG_MAX = CFG.eggs.max
+local BG = CFG.background
 
 -- CIRCUS_TUTORIAL enables the guided first show for this session.
 local TUTORIAL_ENABLED = os.getenv(TUTORIAL.env) ~= nil
@@ -68,6 +69,9 @@ return function ()
   local s = {}
   local W, H = W, H
   local font = _G['global_font']
+  local ART_SCALE = W / STAGEHAND.art.canvas
+  local STAFF_W = STAGEHAND.art.width * ART_SCALE
+  local STAFF_H = STAGEHAND.art.height * ART_SCALE
 
   local resetToTitle
 
@@ -78,6 +82,8 @@ return function ()
   local eggShake = 0
   local titleRise = 2
   local overTimer = 0
+  local bgIndex = 1
+  local bgTimer = 0
 
   local objects = {}
   local floats = {}
@@ -99,6 +105,15 @@ return function ()
 
   local function rampProgress(duration)
     return clamp(showTime / duration, 0, 1)
+  end
+
+  local function updateBackground(dt)
+    if bgIndex >= #BG.sequence then return end
+    bgTimer = bgTimer + dt
+    if bgTimer >= BG.step then
+      bgIndex = bgIndex + 1
+      bgTimer = 0
+    end
   end
 
   local function spotFrequencyMultiplier()
@@ -316,8 +331,24 @@ return function ()
     return 'performer'
   end
 
+  local function staffPose(h)
+    local outDir = h.side == 'left' and -1 or 1
+    local leaveP = h.leaving and (1 - h.leaveTimer / STAGEHAND.leaveTime) or 0
+    local artX = h.side == 'right' and STAGEHAND.art.rightX
+      or STAGEHAND.art.canvas - STAGEHAND.art.rightX
+    return artX * ART_SCALE + outDir * leaveP * STAGEHAND.leaveSlide,
+      STAGEHAND.art.bottomY * ART_SCALE, outDir
+  end
+
+  -- The speech bubble is baked into the staff-bubble sprite; keep clicks on it.
   local function bubbleCenter(h)
-    return STAGEHAND.bubbleX[h.side], STAGEHAND.bubbleY
+    local x, y = staffPose(h)
+    local offX = STAGEHAND.art.bubbleX * ART_SCALE
+    local offY = STAGEHAND.art.bubbleY * ART_SCALE
+    if h.side == 'right' then
+      return x - STAFF_W + offX, y - STAFF_H + offY
+    end
+    return x + STAFF_W - offX, y - STAFF_H + offY
   end
 
   local function spawnStagehand()
@@ -792,12 +823,18 @@ return function ()
     eggShake = 0
     titleRise = 2
     overTimer = 0
+    bgIndex = 1
+    bgTimer = 0
     confirmBtn.enabled = false
     closeBtn.enabled = false
   end
 
   local function startGame()
     clearObjects()
+    if state == 'title' then
+      bgIndex = 2
+      bgTimer = 0
+    end
     state = 'playing'
     score = 0
     eggs = 0
@@ -1231,35 +1268,12 @@ return function ()
   ---------------------------------------------------------------------------
   -- Drawing
 
-  local function dashedRect(x, y, w, h, dash, gap)
-    dash = dash or 14
-    gap = gap or 10
-    for px = x, x + w - dash, dash + gap do
-      love.graphics.line(px, y, math.min(px + dash, x + w), y)
-      love.graphics.line(px, y + h, math.min(px + dash, x + w), y + h)
-    end
-    for py = y, y + h - dash, dash + gap do
-      love.graphics.line(x, py, x, math.min(py + dash, y + h))
-      love.graphics.line(x + w, py, x + w, math.min(py + dash, y + h))
-    end
-  end
-
   local function drawBackground()
     love.graphics.clear(0.045, 0.045, 0.05)
-    love.graphics.setColor(0.09, 0.09, 0.10, 1)
-    love.graphics.rectangle('fill', STAGE.x, STAGE.y, STAGE.w, STAGE.h)
-    love.graphics.setColor(0.13, 0.13, 0.14, 1)
-    love.graphics.rectangle('fill', PLAY.x1, PLAY.y1, PLAY.x2 - PLAY.x1, PLAY.y2 - PLAY.y1)
-    love.graphics.setColor(0.26, 0.26, 0.28, 1)
-    love.graphics.rectangle('fill', STAGE.x, FLOOR_Y, STAGE.w, 2)
-    love.graphics.setColor(0.50, 0.50, 0.52, 1)
-    love.graphics.rectangle('fill', PLAY.x1, FLOOR_Y, PLAY.x2 - PLAY.x1, 2)
-    love.graphics.setColor(0.62, 0.62, 0.64, 1)
-    love.graphics.setLineWidth(2)
-    love.graphics.rectangle('line', STAGE.x, STAGE.y, STAGE.w, STAGE.h)
-    love.graphics.setColor(0.60, 0.60, 0.62, 0.22)
-    love.graphics.setLineWidth(1)
-    dashedRect(PLAY.x1, PLAY.y1, PLAY.x2 - PLAY.x1, PLAY.y2 - PLAY.y1)
+    love.graphics.setColor(1, 1, 1, 1)
+    draw.img(BG.sequence[bgIndex], W / 2, H / 2, W, H)
+    draw.img('frame', W / 2, H / 2, W, H)
+    draw.img('overlay', W / 2, H / 2, W, H)
   end
 
   local function drawPerformer(o)
@@ -1521,72 +1535,42 @@ return function ()
   -- Stagehands
 
   local function drawStagehand(h)
-    local side = h.side
-    local baseX = STAGEHAND.baseX[side]
-    local outDir = side == 'left' and -1 or 1
-    local leaveP = h.leaving and (1 - h.leaveTimer / STAGEHAND.leaveTime) or 0
-    local x = baseX + outDir * leaveP * STAGEHAND.leaveSlide
-    local y = STAGEHAND.footY
+    local x, y = staffPose(h)
+    local offering = h.prop ~= nil and not h.carrying
+    local sprite = offering and 'staff-bubble' or 'staff-rest'
 
-    love.graphics.setColor(0.75, 0.75, 0.77, 1)
-    love.graphics.setLineWidth(6)
-    love.graphics.line(x - 8, y - 48, x - 9, y - 4)
-    love.graphics.line(x + 8, y - 48, x + 9, y - 4)
-    love.graphics.setColor(0.30, 0.30, 0.32, 1)
-    love.graphics.rectangle('fill', x - 17, y - 105, 34, 60, 4)
-    love.graphics.setColor(0.93, 0.93, 0.93, 1)
-    love.graphics.circle('fill', x, y - 120, 13)
-    love.graphics.setColor(0.10, 0.10, 0.10, 1)
-    love.graphics.circle('fill', x + (side == 'left' and 4 or -4), y - 121, 1.8)
-
-    local inward = side == 'left' and 1 or -1
-    love.graphics.setColor(0.30, 0.30, 0.32, 1)
-    love.graphics.setLineWidth(5)
-    love.graphics.line(x + inward * 12, y - 96, x + inward * 30, y - 135)
+    love.graphics.setColor(1, 1, 1, 1)
+    if h.side == 'right' then
+      draw.img(sprite, x, y, STAFF_W, STAFF_H, 1, 1)
+    else
+      draw.img(sprite, x, y, -STAFF_W, STAFF_H, 1, 1)
+    end
+    if not offering then return end
 
     local bx, by = bubbleCenter(h)
-    bx = bx + outDir * leaveP * STAGEHAND.leaveSlide
-    local bw, bh = STAGEHAND.bubbleW, STAGEHAND.bubbleH
-    local tailX = x + inward * 30
+    love.graphics.push()
+    love.graphics.translate(bx, by + 10)
+    love.graphics.scale(STAGEHAND.previewScale)
+    local preview = h.propObj
+    preview.x, preview.y = 0, 0
+    if preview.kind == 'performer' then
+      drawPerformer(preview)
+    elseif preview.kind == 'ball' then
+      drawBall(preview)
+    elseif preview.kind == 'plank' then
+      drawPlank(preview)
+    elseif preview.kind == 'crate' or preview.kind == 'bigcrate' then
+      drawCrate(preview)
+    end
+    love.graphics.pop()
 
-    love.graphics.setColor(0.93, 0.93, 0.93, 1)
-    love.graphics.polygon('fill', bx - 12, by + 58, bx + 12, by + 58, tailX, by + 92)
-    love.graphics.setColor(0.93, 0.93, 0.93, 1)
-    love.graphics.rectangle('fill', bx - bw / 2, by - bh / 2, bw, bh, 10)
-    love.graphics.setColor(0.08, 0.08, 0.08, 1)
-    love.graphics.setLineWidth(2)
-    love.graphics.rectangle('line', bx - bw / 2, by - bh / 2, bw, bh, 10)
-
-    love.graphics.setFont(font(15))
+    love.graphics.setFont(font(13))
     love.graphics.setColor(0.20, 0.20, 0.22, 1)
+    love.graphics.print('DRAG', bx - 17, by + 62)
     if not h.tutorial then
       local remain = math.max(0, math.ceil(h.life - h.age))
-      love.graphics.print(string.format('%ds', remain), bx - 10, by - bh / 2 + 7)
-    end
-
-    if h.prop and not h.carrying then
-      love.graphics.push()
-      love.graphics.translate(bx, by + 10)
-      love.graphics.scale(STAGEHAND.previewScale)
-      local preview = h.propObj
-      preview.x, preview.y = 0, 0
-      if preview.kind == 'performer' then
-        drawPerformer(preview)
-      elseif preview.kind == 'ball' then
-        drawBall(preview)
-      elseif preview.kind == 'plank' then
-        drawPlank(preview)
-      elseif preview.kind == 'crate' or preview.kind == 'bigcrate' then
-        drawCrate(preview)
-      end
-      love.graphics.pop()
-      love.graphics.setFont(font(13))
-      love.graphics.setColor(0.20, 0.20, 0.22, 1)
-      love.graphics.print('DRAG', bx - 17, by + 43)
-    else
-      love.graphics.setColor(0.20, 0.20, 0.22, 1)
-      love.graphics.setFont(font(22))
-      love.graphics.print('...', bx - 11, by - 8)
+      love.graphics.setFont(font(15))
+      love.graphics.print(string.format('%ds', remain), bx - 12, by - 80)
     end
   end
 
@@ -2017,6 +2001,7 @@ return function ()
     now = now + STEP
     eggShake = math.max(0, eggShake - STEP * CFG.eggs.shakeRecovery)
     updateFloats(STEP)
+    if state ~= 'title' then updateBackground(STEP) end
 
     if state == 'playing' then
       updatePlaying(STEP)
