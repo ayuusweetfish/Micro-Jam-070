@@ -12,7 +12,8 @@ return {
   gravity = 9.81 * 64,
 
   -- Backgrounds ------------------------------------------------------------
-  -- One image per beat: title, two curtain-opening beats, then the show.
+  -- The intro frames are transparent curtain overlays drawn over 'bg', one per
+  -- beat: title, two curtain-opening beats, then the bare show background.
   -- The 1920x1080 art is stretched vertically (top-anchored) so the tent floor
   -- meets the physics floor and the audience sits behind the wish bubbles.
   background = {

@@ -1446,12 +1446,13 @@ return function ()
   local function drawBackground()
     love.graphics.clear(0.045, 0.045, 0.05)
     love.graphics.setColor(1, 1, 1, 1)
-    local h, top = BG_H, 0
+    draw.img('bg', W / 2, BG_H / 2, W, BG_H)
+    -- The intro art is a transparent curtain overlay, not a backdrop.
     if bgIndex < #BG.sequence then
-      h = BG_H * INTRO_SCALE
-      top = INTRO_OFFSET * ART_SY
+      local h = BG_H * INTRO_SCALE
+      local top = INTRO_OFFSET * ART_SY
+      draw.img(BG.sequence[bgIndex], W / 2, top + h / 2, W, h)
     end
-    draw.img(BG.sequence[bgIndex], W / 2, top + h / 2, W, h)
     draw.img('frame', W / 2, BG_H / 2, W, BG_H)
   end
 
