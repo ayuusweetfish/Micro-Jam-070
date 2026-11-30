@@ -16,11 +16,11 @@ return {
   -- meets the physics floor and the audience sits behind the wish bubbles.
   background = {
     stretchY = 1.18,
-    -- Start-screen cover art, laid out against the 1920x1080 design board.
-    -- 'bg' and 'frame' keep the vertical stretch above; the cover pieces use
-    -- the screen's 16:9 scale and slide away when the show starts.
+    dark = 'bg-dark',
+    -- The dark backdrop and frame keep the vertical stretch above; cover
+    -- pieces are laid out on the 1920x1080 design board at the screen's 16:9
+    -- scale and slide away when the show starts.
     cover = {
-      bg = 'bg-dark',
       title = 'cover-fg-title',
       juggler = 'cover-fg-juggler',
       signature = 'cover-fg-signature',
@@ -223,11 +223,13 @@ return {
     positionGridStep = 24,
     retryDelay = 0.5,
     light = { 1.00, 0.93, 0.60 },
-    -- Warm yellow filter mask for the lit area (instead of additive light).
+    -- The show sits on the dark backdrop; spots reveal the bright tent art.
+    hintRevealAlpha = 0.42,
+    hintTintAlpha = 0.14,
+    -- Warm yellow wash over the lit area.
     filter = { 1.00, 0.82, 0.30 },
-    filterConeAlpha = 0.08,
-    filterCircleAlpha = 0.18,
-    filterCoreAlpha = 0.06,
+    filterConeAlpha = 0.06,
+    filterCircleAlpha = 0.10,
     hint = {
       rx = 100, ry = 38,
       spin = 2.6, drift = 0.8,

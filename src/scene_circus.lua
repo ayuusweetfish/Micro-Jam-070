@@ -1454,21 +1454,97 @@ return function ()
     draw.img('frame', W / 2, BG_H / 2, W, BG_H)
   end
 
+  local function spotAlpha(s)
+    if s.phase == 'on' then
+      return math.min(1, s.t / 0.10) * math.min(1, (s.onDuration - s.t) / 0.16)
+    elseif s.phase == 'fade' then
+      return math.max(0, 1 - s.t / s.fadeDuration)
+    end
+    return 0
+  end
+
+  local function hintLayout(s)
+    -- Pale, bigger versions of the spot; they merge into it at the end.
+    local remain = s.warn - s.t
+    local e = clamp((HINT.merge - remain) / HINT.merge, 0, 1)
+    e = e * e * (3 - 2 * e)
+    local count = remain > HINT.join and 3 or 4
+
+    -- Centre only the main trio; the fourth light moves independently.
+    local sumX, sumY = 0, 0
+    for i, h in ipairs(s.lights) do
+      local phase = h.angle + s.t * h.spin
+      local track = h.tilt + s.t * h.drift
+      local tc, ts = math.cos(track), math.sin(track)
+      local ox = math.cos(phase) * h.rx
+      local oy = math.sin(phase) * h.ry
+      local sx = ox + oy * h.skew
+      h.x = s.x + sx * tc - oy * ts
+      h.y = s.y + sx * ts + oy * tc
+      -- The fourth light fades in as it joins.
+      h.a = i == 4 and clamp((HINT.join - remain) / 0.3, 0, 1) or 1
+      if i <= 3 then
+        sumX = sumX + h.x
+        sumY = sumY + h.y
+      end
+    end
+    local shiftX = sumX / 3 - s.x
+    local shiftY = sumY / 3 - s.y
+
+    local layout = {}
+    for i = 1, count do
+      local h = s.lights[i]
+      local x = h.x - shiftX
+      local y = h.y - shiftY
+      local r = s.r * h.scale
+      layout[i] = {
+        x = x + (s.x - x) * e,
+        y = y + (s.y - y) * e,
+        r = r + (s.r - r) * e,
+        a = h.a,
+      }
+    end
+    return layout
+  end
+
+  local function drawReveal(shape, alpha)
+    if alpha <= 0 then return end
+    love.graphics.setColor(1, 1, 1, 1)
+    love.graphics.stencil(shape, 'replace', 1)
+    love.graphics.setStencilTest('greater', 0)
+    love.graphics.setColor(1, 1, 1, alpha)
+    draw.img('bg', W / 2, BG_H / 2, W, BG_H)
+    love.graphics.setStencilTest()
+    love.graphics.setColor(1, 1, 1, 1)
+  end
+
+  local function drawSpotBackdrop(s)
+    if s == nil then return end
+    if s.phase == 'warn' then
+      local layout = hintLayout(s)
+      drawReveal(function ()
+        for i = 1, #layout do
+          local h = layout[i]
+          love.graphics.circle('fill', h.x, h.y, h.r)
+        end
+      end, SPOT.hintRevealAlpha)
+    else
+      drawReveal(function ()
+        love.graphics.circle('fill', s.x, s.y, s.r)
+      end, spotAlpha(s))
+    end
+  end
+
+  local function drawSpotBackdrops()
+    for i = 1, #spots do drawSpotBackdrop(spots[i]) end
+    drawSpotBackdrop(tutorialSpot)
+  end
+
   local function drawBackground()
     love.graphics.clear(0.045, 0.045, 0.05)
     love.graphics.setColor(1, 1, 1, 1)
-    if state == 'title' then
-      draw.img(COVER.bg, W / 2, BG_H / 2, W, BG_H)
-    else
-      draw.img('bg', W / 2, BG_H / 2, W, BG_H)
-      -- Fade the cover background into the show as the cover slides away.
-      local p = coverProgress()
-      if p < 1 then
-        love.graphics.setColor(1, 1, 1, 1 - p)
-        draw.img(COVER.bg, W / 2, BG_H / 2, W, BG_H)
-        love.graphics.setColor(1, 1, 1, 1)
-      end
-    end
+    draw.img(BG.dark, W / 2, BG_H / 2, W, BG_H)
+    drawSpotBackdrops()
     if not coverVisible() then drawFrame() end
   end
 
@@ -1601,46 +1677,12 @@ return function ()
   -- Spotlight
 
   local function drawHintSpots(s)
-    -- Pale, bigger versions of the spot; they merge into it at the end.
-    local remain = s.warn - s.t
-    local e = clamp((HINT.merge - remain) / HINT.merge, 0, 1)
-    e = e * e * (3 - 2 * e)
-    local count = remain > HINT.join and 3 or 4
-
-    -- Centre only the main trio; the fourth light moves independently.
-    local sumX, sumY = 0, 0
-    for i, h in ipairs(s.lights) do
-      local phase = h.angle + s.t * h.spin
-      local track = h.tilt + s.t * h.drift
-      local tc, ts = math.cos(track), math.sin(track)
-      local ox = math.cos(phase) * h.rx
-      local oy = math.sin(phase) * h.ry
-      local sx = ox + oy * h.skew
-      h.x = s.x + sx * tc - oy * ts
-      h.y = s.y + sx * ts + oy * tc
-      -- The fourth light fades in as it joins.
-      h.a = i == 4 and clamp((HINT.join - remain) / 0.3, 0, 1) or 1
-      if i <= 3 then
-        sumX = sumX + h.x
-        sumY = sumY + h.y
-      end
-    end
-    local shiftX = sumX / 3 - s.x
-    local shiftY = sumY / 3 - s.y
-
     local filter = SPOT.filter
     love.graphics.setBlendMode('alpha')
-    for i = 1, count do
-      local h = s.lights[i]
-      local x = h.x - shiftX
-      local y = h.y - shiftY
-      local r = s.r * h.scale
-      x = x + (s.x - x) * e
-      y = y + (s.y - y) * e
-      r = r + (s.r - r) * e
-
-      love.graphics.setColor(filter[1], filter[2], filter[3], 0.07 * h.a)
-      love.graphics.circle('fill', x, y, r)
+    for _, h in ipairs(hintLayout(s)) do
+      love.graphics.setColor(filter[1], filter[2], filter[3],
+        SPOT.hintTintAlpha * h.a)
+      love.graphics.circle('fill', h.x, h.y, h.r)
     end
   end
 
@@ -1662,12 +1704,7 @@ return function ()
         end
       end
     else
-      local a
-      if s.phase == 'on' then
-        a = math.min(1, s.t / 0.10) * math.min(1, (s.onDuration - s.t) / 0.16)
-      else
-        a = math.max(0, 1 - s.t / s.fadeDuration)
-      end
+      local a = spotAlpha(s)
       local filter = SPOT.filter
       love.graphics.setBlendMode('alpha')
       love.graphics.setColor(filter[1], filter[2], filter[3],
@@ -1677,9 +1714,6 @@ return function ()
       love.graphics.setColor(filter[1], filter[2], filter[3],
         SPOT.filterCircleAlpha * a)
       love.graphics.circle('fill', x, y, r)
-      love.graphics.setColor(filter[1], filter[2], filter[3],
-        SPOT.filterCoreAlpha * a)
-      love.graphics.circle('fill', x, y, r * 0.6)
       love.graphics.setColor(light[1], light[2], light[3], 0.95 * a)
       love.graphics.setLineWidth(3)
       love.graphics.circle('line', x, y, r)

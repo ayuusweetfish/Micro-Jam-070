@@ -43,9 +43,9 @@ simulation runs at a fixed **240 Hz**.
   keeps that countdown. Spawns start 9.3 s apart and the spawn frequency
   doubles over 120 s, so multiple spotlights are warning at once later in the
   show. Live spot centers stay at least a quarter of the stage width apart.
-  Normal radius is 106 and high radius is 80. The lit area temporarily uses a
-  yellow filter mask instead of additive brightening; warning hints use the same
-  yellow tint.
+  Normal radius is 106 and high radius is 80. The show stays on the dark
+  backdrop; warning hints reveal a dim patch of the bright tent art inside pale
+  yellow circles, and a lit spot reveals the bright art at full opacity.
 - **Audience wishes** — the first wish arrives 15 s after the show starts and
   the interval shrinks to 10 s over 120 s. Wishes appear in one of five
   thought-bubble slots on the apron below the stage. The weighted pool is a
