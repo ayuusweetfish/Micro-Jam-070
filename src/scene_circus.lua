@@ -222,6 +222,13 @@ return function ()
     o.fixture = o.fixtures[1]
     o.body:setLinearDamping(def.linearDamping)
     if def.angularDamping then o.body:setAngularDamping(def.angularDamping) end
+    if def.fixedRotation then o.body:setFixedRotation(true) end
+    if def.centerX then
+      -- A seesaw board balances on its bolt even though the hole in the art
+      -- is not at the image centre.
+      local _, _, mass, inertia = o.body:getMassData()
+      o.body:setMassData(def.centerX, def.centerY, mass, inertia)
+    end
   end
 
   local function ownsFixture(o, fixture)
@@ -287,13 +294,18 @@ return function ()
     return o
   end
 
-  -- The base is fixed; only the plank moves, hinged at the top of the base.
+  -- The base stays upright and can be dragged as a whole; the plank only
+  -- follows its hinge (it is not grabbable itself).
   local function addSeesaw(x)
     local baseDef = KINDS.seesawbase
+    local plankDef = KINDS.seesawplank
     local base = addObject('seesawbase', x, FLOOR_Y - baseDef.h / 2)
+    local pivotX = base.x + baseDef.pivotX
     local pivotY = base.y + baseDef.pivotY
-    local plank = addObject('seesawplank', x, pivotY)
-    local joint = love.physics.newRevoluteJoint(base.body, plank.body, x, pivotY)
+    local plank = addObject('seesawplank',
+      pivotX - plankDef.anchorX, pivotY - plankDef.anchorY)
+    local joint = love.physics.newRevoluteJoint(base.body, plank.body,
+      pivotX, pivotY)
     -- The board overlaps the top of the stand; keep the pair from colliding
     -- with each other while both still collide with the rest of the stage.
     for i = 1, #base.fixtures do
@@ -2220,7 +2232,8 @@ return function ()
     end
     for i = #objects, 1, -1 do
       local o = objects[i]
-      if o.kind ~= 'performer' and not o.held and not KINDS[o.kind].static then
+      if o.kind ~= 'performer' and not o.held
+        and not KINDS[o.kind].static and KINDS[o.kind].draggable ~= false then
         for j = 1, #o.fixtures do
           if o.fixtures[j]:testPoint(x, y) then
             print('[circus] grab ' .. o.kind)
