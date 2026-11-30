@@ -1733,7 +1733,7 @@ return function ()
     love.graphics.pop()
 
     if pose == 'tired1' or pose == 'tired2' then
-      printCentered('TIRED', 14, o.x, o.y - 55, C.blue)
+      printCentered('TIRED', 14, o.x, o.y - 45, C.blue)
     end
   end
 
