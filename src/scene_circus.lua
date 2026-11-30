@@ -188,26 +188,47 @@ return function ()
   -- Physics objects
 
   local function makeBody(o, active)
-    o.body = love.physics.newBody(world, o.x, o.y, 'dynamic')
+    local def = KINDS[o.kind]
+    o.body = love.physics.newBody(world, o.x, o.y, def.static and 'static' or 'dynamic')
     o.body:setActive(active)
-    -- Fast drags need continuous collision checks against other dynamic bodies.
-    o.body:setBullet(true)
-    -- Keep stacks active when the player moves a supporting prop.
-    o.body:setSleepingAllowed(false)
-    local shape
-    if o.shape == 'circle' then
-      shape = love.physics.newCircleShape(o.r)
-    else
-      shape = love.physics.newRectangleShape(o.w, o.h)
+    if not def.static then
+      -- Fast drags need continuous collision checks against other dynamic bodies.
+      o.body:setBullet(true)
+      -- Keep stacks active when the player moves a supporting prop.
+      o.body:setSleepingAllowed(false)
     end
 
-    local def = KINDS[o.kind]
-    o.fixture = love.physics.newFixture(o.body, shape, def.density)
-    o.fixture:setUserData(o)
-    o.fixture:setFriction(def.friction)
-    o.fixture:setRestitution(def.restitution)
+    local shapes = {}
+    if o.shape == 'compound' then
+      for i = 1, #def.parts do
+        local p = def.parts[i]
+        shapes[i] = love.physics.newRectangleShape(
+          p.x, p.y, p.w, p.h, p.angle or 0)
+      end
+    elseif o.shape == 'circle' then
+      shapes[1] = love.physics.newCircleShape(o.r)
+    else
+      shapes[1] = love.physics.newRectangleShape(o.w, o.h)
+    end
+
+    o.fixtures = {}
+    for i = 1, #shapes do
+      local f = love.physics.newFixture(o.body, shapes[i], def.density)
+      f:setUserData(o)
+      f:setFriction(def.friction)
+      f:setRestitution(def.restitution)
+      o.fixtures[i] = f
+    end
+    o.fixture = o.fixtures[1]
     o.body:setLinearDamping(def.linearDamping)
     if def.angularDamping then o.body:setAngularDamping(def.angularDamping) end
+  end
+
+  local function ownsFixture(o, fixture)
+    for i = 1, #o.fixtures do
+      if o.fixtures[i] == fixture then return true end
+    end
+    return false
   end
 
   local function syncObject(o)
@@ -219,7 +240,7 @@ return function ()
     for _, contact in ipairs(o.body:getContacts()) do
       if contact:isTouching() then
         local a, b = contact:getFixtures()
-        local other = a == o.fixture and b or a
+        local other = ownsFixture(o, a) and b or a
         if other == floorFixture or other:getUserData() then return true end
       end
     end
@@ -263,13 +284,33 @@ return function ()
     local o = newObject(kind, x, y)
     makeBody(o, true)
     objects[#objects + 1] = o
+    return o
+  end
+
+  -- The base is fixed; only the plank moves, hinged at the top of the base.
+  local function addSeesaw(x)
+    local baseDef = KINDS.seesawbase
+    local base = addObject('seesawbase', x, FLOOR_Y - baseDef.h / 2)
+    local pivotY = base.y + baseDef.pivotY
+    local plank = addObject('seesawplank', x, pivotY)
+    local joint = love.physics.newRevoluteJoint(base.body, plank.body, x, pivotY)
+    -- The board overlaps the top of the stand; keep the pair from colliding
+    -- with each other while both still collide with the rest of the stage.
+    for i = 1, #base.fixtures do
+      base.fixtures[i]:setFilterData(2, 65531, 0)
+    end
+    for i = 1, #plank.fixtures do
+      plank.fixtures[i]:setFilterData(4, 65533, 0)
+    end
+    plank.seesawJoint = joint
+    print(string.format('[circus] seesaw at %d', x))
   end
 
   local function attachDragJoint(x, y)
     local o = dragging.obj
     local body = o.body
     if o.kind == 'performer' then body:setFixedRotation(true) end
-    if o.shape == 'rect' then
+    if o.shape ~= 'circle' then
       dragging.angularDamping = body:getAngularDamping()
       body:setAngularDamping(dragging.angularDamping + DRAG.angularDamping)
     end
@@ -395,8 +436,13 @@ return function ()
     o.body:setPosition(x, y)
     local clear = true
     world:queryBoundingBox(x - hw, y - hh, x + hw, y + hh, function (fixture)
-      clear = love.physics.getDistance(o.fixture, fixture) > 0
-      return clear
+      for i = 1, #o.fixtures do
+        if love.physics.getDistance(o.fixtures[i], fixture) <= 0 then
+          clear = false
+          return false
+        end
+      end
+      return true
     end)
     if not clear then return end
 
@@ -1014,7 +1060,11 @@ return function ()
 
     for i = 1, #CFG.openingProps do
       local p = CFG.openingProps[i]
-      addObject(p[1], p[2], p[3])
+      if p[1] == 'seesaw' then
+        addSeesaw(p[2])
+      else
+        addObject(p[1], p[2], p[3])
+      end
     end
     print('[circus] game start')
   end
@@ -1043,10 +1093,19 @@ return function ()
   end
 
   local function canMount(p, support)
+    local mount = PERFORMER.mount
+    if support.kind == 'ladder' then
+      -- The ladder has no round support radius; snap near its top platform.
+      local topX, topY = support.body:getWorldPoint(0, -support.h / 2)
+      local dx, dy = p.x - topX, p.y - topY
+      return dy < 0 and math.abs(dx) <= p.r * mount.ladderReachX
+        and distance(p.x, p.y, topX, topY)
+          <= p.r + support.h * mount.ladderReachY
+    end
     local dx, dy = p.x - support.x, p.y - support.y
-    return dy < 0 and math.abs(dx) <= p.r * PERFORMER.mount.dxFactor
+    return dy < 0 and math.abs(dx) <= p.r * mount.dxFactor
       and distance(p.x, p.y, support.x, support.y)
-        <= p.r + support.r + PERFORMER.mount.gap
+        <= p.r + support.r + mount.gap
   end
 
   local function updatePerformers(dt)
@@ -1132,7 +1191,7 @@ return function ()
         local fa, fb = contact:getFixtures()
         local _, ny = contact:getNormal()
         local below = fb
-        if fb == support.fixture then
+        if ownsFixture(support, fb) then
           ny, below = -ny, fa
         end
         local x, y = contact:getPositions()
@@ -1145,12 +1204,25 @@ return function ()
     return speed
   end
 
+  local function rideSeat(p)
+    local support = p.riding
+    if support.kind == 'ladder' then
+      return support.body:getWorldPoint(0, -support.h / 2 - p.r)
+    end
+    return support.x, support.y - support.r - p.r
+  end
+
   local function updateRideTarget(p, offset)
     local support = p.riding
-    local span = p.r + support.r
-    local height = math.sqrt(span * span - offset * offset)
-    -- Keep the seat above the support even as the ball rotates.
-    p.rideJoint:setLinearOffset(support.body:getLocalVector(offset, -height))
+    local x, y
+    if support.kind == 'ladder' then
+      x, y = offset, -support.h / 2 - p.r
+    else
+      local span = p.r + support.r
+      -- Keep the seat above the support even as the ball rotates.
+      x, y = offset, -math.sqrt(span * span - offset * offset)
+    end
+    p.rideJoint:setLinearOffset(support.body:getLocalVector(x, y))
   end
 
   local function topple(p, vx)
@@ -1171,6 +1243,18 @@ return function ()
 
   local function updateBalance(p, dt)
     local support = p.riding
+    if support.kind == 'ladder' then
+      -- The ladder is part of the set, so there is no support to steer; just
+      -- keep the rider seated and let a fast sideways landing topple them.
+      local vx = p.body:getLinearVelocity()
+      if math.abs(vx) > PERFORMER.balance.speedLimit then
+        topple(p, vx)
+        return
+      end
+      updateRideTarget(p, 0)
+      p.lean = p.lean * math.max(0, 1 - dt * PERFORMER.balance.leanFollow)
+      return
+    end
     local fastest = balanceSpeed(p)
     local bal = PERFORMER.balance
     if math.abs(fastest) > bal.speedLimit then
@@ -1192,7 +1276,8 @@ return function ()
   local function updateRiders()
     for i = 1, #objects do
       local b = objects[i]
-      local canSupport = b.kind == 'ball' or (b.kind == 'performer' and not isDizzy(b))
+      local canSupport = b.kind == 'ball' or b.kind == 'ladder'
+        or (b.kind == 'performer' and not isDizzy(b))
       if canSupport and not b.held and b.rider == nil then
         for j = 1, #objects do
           local p = objects[j]
@@ -1206,6 +1291,9 @@ return function ()
               * PERFORMER.mount.rideMaxForceGravity)
             p.rideJoint:setMaxTorque(0)
             updateRideTarget(p, 0)
+            if b.kind == 'ladder' then
+              print('[circus] performer perches on ladder')
+            end
             break
           end
         end
@@ -1266,11 +1354,19 @@ return function ()
       local b = p.riding
       if b then
         local vx = balanceSpeed(p)
+        local seatX, seatY, slip
+        if b.kind == 'ladder' then
+          seatX, seatY = rideSeat(p)
+          slip = p.r * PERFORMER.mount.ladderSlip
+        else
+          seatX, seatY = b.x, b.y - b.r - p.r
+          slip = p.r
+        end
         if p.knockedOff then
           breakRide(p)
         elseif math.abs(vx) > PERFORMER.balance.speedLimit then
           topple(p, vx)
-        elseif distance(p.x, p.y, b.x, b.y - b.r - p.r) > p.r then
+        elseif distance(p.x, p.y, seatX, seatY) > slip then
           breakRide(p)
         elseif b.kind == 'performer' and b.dizzyTime > 0 then
           topple(p, vx)
@@ -2124,10 +2220,14 @@ return function ()
     end
     for i = #objects, 1, -1 do
       local o = objects[i]
-      if o.kind ~= 'performer' and not o.held and o.fixture and o.fixture:testPoint(x, y) then
-        print('[circus] grab ' .. o.kind)
-        beginDrag(o, x, y)
-        return
+      if o.kind ~= 'performer' and not o.held and not KINDS[o.kind].static then
+        for j = 1, #o.fixtures do
+          if o.fixtures[j]:testPoint(x, y) then
+            print('[circus] grab ' .. o.kind)
+            beginDrag(o, x, y)
+            return
+          end
+        end
       end
     end
   end
