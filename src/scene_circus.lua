@@ -11,7 +11,6 @@ local STEP = 1 / 240
 local STAGE = CFG.stage
 local FLOOR_Y = CFG.floorY
 local PLAY = CFG.play
-local HUD_H = CFG.hudH
 local GRAVITY = CFG.gravity
 local KINDS = CFG.kinds
 local OUTFITS = CFG.outfits
@@ -1653,26 +1652,10 @@ return function ()
   end
 
   local function drawHUD()
-    love.graphics.setColor(0.045, 0.045, 0.05, 1)
-    love.graphics.rectangle('fill', 0, 0, W, HUD_H)
-    love.graphics.setColor(0.55, 0.55, 0.57, 1)
-    love.graphics.rectangle('fill', 0, HUD_H - 2, W, 2)
-
-    love.graphics.setFont(font(15))
-    love.graphics.setColor(0.62, 0.62, 0.64, 1)
-    love.graphics.print('SCORE', 40, 14)
     love.graphics.setFont(font(38))
-    love.graphics.setColor(0.95, 0.95, 0.95, 1)
+    love.graphics.setColor(0.10, 0.10, 0.12, 1)
     love.graphics.print(tostring(score), 38, 34)
 
-    printCentered('CIRCUS SPOTLIGHT', 22, W / 2, 32, C.white, 0.9)
-    printCentered('DRAG INTO THE LIGHT', 13, W / 2, 58, C.gray, 0.8)
-
-    love.graphics.setFont(font(15))
-    love.graphics.setColor(0.62, 0.62, 0.64, 1)
-    local label = 'ROTTEN EGGS'
-    local lw = font(15):getWidth(label)
-    love.graphics.print(label, W - 40 - lw, 14)
     for i = 1, EGG_MAX do
       local ex = W - 40 - (EGG_MAX - i) * 30
       local wob = math.sin(now * 40 + i) * 3 * eggShake
