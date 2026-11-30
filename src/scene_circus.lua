@@ -972,14 +972,16 @@ return function ()
     closeBtn.enabled = false
   end
 
-  local function startGame()
+  -- Only a start from the title screen plays the cover slide; finishing the
+  -- tutorial leaves the stage uncovered.
+  local function startGame(showCover)
     clearObjects()
     state = 'playing'
     score = 0
     eggs = 0
     eggShake = 0
     overTimer = 0
-    titleRise = 0
+    titleRise = showCover and 0 or COVER.slideTime
     spots = {}
     tutorialSpot = nil
     spotSpawnTimer = SPOT.firstDelay
@@ -1017,7 +1019,7 @@ return function ()
     if tutorial == nil or tutorial.phase ~= 'rules' then return end
     tutorialSeen = true
     print('[circus] tutorial complete')
-    startGame()
+    startGame(false)
   end
 
   local function beginDrag(o, x, y)
@@ -2147,7 +2149,7 @@ return function ()
 
   s.release = function (x, y)
     if state == 'title' then
-      startGame()
+      startGame(true)
       return
     end
     if state == 'over' then
