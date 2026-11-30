@@ -165,6 +165,10 @@ return {
     leaveTime = 0.6,
     leaveSlide = 110,
     previewScale = 0.9,
+    -- Cap large props so they stay inside the speech bubble.
+    previewMaxWidth = 108,
+    previewMaxHeight = 100,
+    previewYOffset = -8,
     bubbleReach = 60,
     -- The stagehands are sprites from a 1920x1080 art board. The right
     -- sprite is anchored by its bottom-right corner; the left one mirrors it.

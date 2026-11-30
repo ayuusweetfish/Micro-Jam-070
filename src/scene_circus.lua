@@ -1764,14 +1764,31 @@ return function ()
     if not offering then return end
 
     local bx, by = bubbleCenter(h)
-    love.graphics.push()
-    love.graphics.translate(bx, by + 10)
-    love.graphics.scale(STAGEHAND.previewScale)
     local preview = h.propObj
-    preview.x, preview.y = 0, 0
+    local pw, ph, art
     if preview.kind == 'performer' then
-      drawPerformer(preview)
+      art = string.format(PERFORMER_ART.poses.ord, preview.outfitIndex or 1)
+      local iw, ih = draw.get(art):getDimensions()
+      ph = PERFORMER_ART.height
+      pw = iw * ph / ih
     else
+      local def = KINDS[preview.kind]
+      pw, ph = preview.w, preview.h
+      if def.shape == 'circle' then pw, ph = preview.r * 2, preview.r * 2 end
+    end
+    -- Fit larger props inside the bubble without shrinking small ones.
+    local scale = math.min(STAGEHAND.previewScale,
+      STAGEHAND.previewMaxWidth / pw,
+      STAGEHAND.previewMaxHeight / ph)
+
+    love.graphics.push()
+    love.graphics.translate(bx, by + STAGEHAND.previewYOffset)
+    love.graphics.scale(scale)
+    if art then
+      love.graphics.setColor(1, 1, 1, 1)
+      draw.img(art, 0, 0, pw, ph, 0.5, 0.5)
+    else
+      preview.x, preview.y = 0, 0
       drawProp(preview)
     end
     love.graphics.pop()
