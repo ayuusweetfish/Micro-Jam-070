@@ -1,0 +1,227 @@
+-- Tunable data for the circus prototype.
+-- Keep gameplay, timing and layout numbers here; scene_circus.lua holds logic.
+
+local FLOOR_Y = 606
+
+return {
+  -- Stage geometry ---------------------------------------------------------
+  stage = { x = 32, y = 86, w = 1216, h = 614 },
+  floorY = FLOOR_Y,
+  play = { x1 = 190, y1 = 170, x2 = 1090, y2 = 640 },
+  hudH = 84,
+  gravity = 9.81 * 64,
+
+  -- Physics ----------------------------------------------------------------
+  physics = {
+    velocityIterations = 12,
+    positionIterations = 8,
+    wall = { thickness = 40, inset = 20, friction = 1, restitution = 0.1 },
+    surfaceNormalThreshold = 0.6,
+  },
+  kinds = {
+    performer = { shape = 'circle', r = 24, density = 0.7,
+      friction = 0.6, restitution = 0.05, linearDamping = 0.4 },
+    ball = { shape = 'circle', r = 28, density = 0.9,
+      friction = 0.18, restitution = 0.82, linearDamping = 0.9,
+      angularDamping = 0.9 },
+    plank = { shape = 'rect', w = 132, h = 16, density = 0.4,
+      friction = 1.1, restitution = 0.05, linearDamping = 0.2 },
+    crate = { shape = 'rect', w = 62, h = 62, density = 0.8,
+      friction = 1.1, restitution = 0.05, linearDamping = 0.2 },
+    bigcrate = { shape = 'rect', w = 124, h = 124, density = 0.8,
+      friction = 1.1, restitution = 0.05, linearDamping = 0.2 },
+  },
+
+  -- Drag -------------------------------------------------------------------
+  drag = {
+    targetRange = 16,
+    angularDamping = 2,
+    jointFrequency = 32,
+    jointDamping = 1,
+    maxForce = 16000,
+  },
+
+  -- Performers -------------------------------------------------------------
+  performer = {
+    selfRightFrequency = 5,
+    selfRightDamping = 0.8,
+    fatigueIntervalMultiplier = 1.2,
+    dizzyTime = 8,
+    dizzyImpactSpeed = 720,
+    balance = {
+      speedLimit = 200,
+      braking = 8,
+      swayForce = 15,
+      swayFrequency = 1.8,
+      swayOffset = 2,
+      slipOffset = 0.018,
+      rideOffsetLimit = 5,
+      leanSway = 0.20,
+      leanSlip = 0.0014,
+      leanLimit = 0.25,
+      leanFollow = 12,
+    },
+    heldLean = {
+      velocity = 0.00065,
+      pull = 0.006,
+      limit = 0.18,
+      follow = 9,
+    },
+    topple = {
+      lean = 0.9,
+      impulseX = 105,
+      impulseY = 60,
+    },
+    mount = {
+      dxFactor = 0.65,
+      gap = 3,
+      jointFrequency = 0.25,
+      rideMaxForceGravity = 3,
+    },
+  },
+
+  score = {
+    highMultiplier = 2,
+    ridingMultiplier = 2,
+  },
+
+  eggs = {
+    max = 5,
+    shakeRecovery = 2.2,
+  },
+
+  -- Stagehand bubbles ------------------------------------------------------
+  stagehand = {
+    max = 2,
+    life = 30,
+    spawnMin = 20,
+    spawnMax = 28,
+    retry = 2.5,
+    initialTimer = 6.5,
+    leaveTime = 0.6,
+    leaveSlide = 110,
+    previewScale = 0.62,
+    bubbleX = { left = 150, right = 1130 },
+    bubbleY = 360,
+    bubbleW = 150,
+    bubbleH = 130,
+    bubbleReach = 42,
+    baseX = { left = 88, right = 1192 },
+    footY = FLOOR_Y,
+    propWeights = {
+      { 'performer', 30 },
+      { 'ball', 9 },
+      { 'plank', 8 },
+      { 'crate', 15 },
+      { 'bigcrate', 20 },
+    },
+  },
+
+  -- Tutorial ---------------------------------------------------------------
+  tutorial = {
+    env = 'CIRCUS_TUTORIAL',
+    wait = 2,
+    warn = 5,
+    freezeAt = 3,
+    resultDelay = 3,
+    drop = { x = 640, y = FLOOR_Y - 30 },
+    spotRadius = 106,
+    spotYOffset = 60,
+    xMargin = 20,
+    nearMin = 0.62,
+    nearMax = 0.80,
+    farMin = 0.20,
+    farMax = 0.38,
+  },
+
+  -- Spotlight --------------------------------------------------------------
+  spotlight = {
+    firstDelay = 3.2,
+    baseInterval = 9.3,
+    rampTime = 120,
+    maxFrequencyMultiplier = 2,
+    warn = 8.0,
+    onDuration = 0.9,
+    fadeDuration = 0.4,
+    highChance = 0.35,
+    normalRadius = 106,
+    highRadius = 80,
+    highYMax = 420,
+    bottomMargin = 80,
+    minYOffset = 30,
+    sideMargin = 8,
+    light = { 1.0, 0.93, 0.60 },
+    hint = {
+      rx = 100, ry = 38,
+      spin = 2.6, drift = 0.8,
+      scale = 1.35,
+      join = 3.0, merge = 0.5,
+      spread = { angle = 0.04, tilt = 0.04, spin = 0.015, drift = 0.06,
+        track = 0.04, skew = 0.06, scale = 0.02 },
+      fourth = {
+        speed = 1.3,
+        spread = { angle = 0.2, tilt = 0.2, spin = 0.15, drift = 0.5,
+          track = 0.25, skew = 0.45, scale = 0.2 },
+      },
+    },
+  },
+
+  -- Audience wishes --------------------------------------------------------
+  request = {
+    max = 5,
+    y = 646,
+    rx = 44,
+    ry = 35,
+    slots = { 190, 415, 640, 865, 1090 },
+    slotOrder = { 3, 2, 4, 1, 5 },
+    weights = {
+      { 'color', 0.5 },
+      { 'ball', 0.5 },
+      { 'high', 0.5 },
+      { 'duo', 0.5 },
+      { 'stack2', 0.25 },
+      { 'stack3', 0.1 },
+    },
+    colorChance = 0.25,
+    delayStart = { min = 10, max = 15 },
+    delayEnd = { min = 5, max = 10 },
+    rampTime = 120,
+    spawnIn = 0.3,
+    fadeOut = 0.4,
+    retryDelay = 1,
+    maxRolls = 30,
+    blackOutfit = { 0.10, 0.10, 0.11 },
+    yayOffset = 52,
+    yaySize = 20,
+    eggOffset = 28,
+  },
+
+  -- Colors and outfits -----------------------------------------------------
+  colors = {
+    gold = { 1.00, 0.79, 0.30 },
+    egg = { 0.68, 0.80, 0.38 },
+    mint = { 0.68, 1.00, 0.84 },
+    white = { 0.93, 0.93, 0.93 },
+    gray = { 0.60, 0.60, 0.62 },
+  },
+  outfits = {
+    { 0.82, 0.17, 0.22 },
+    { 0.10, 0.54, 0.60 },
+    { 0.58, 0.26, 0.66 },
+    { 0.88, 0.54, 0.10 },
+  },
+
+  -- Opening arrangement ----------------------------------------------------
+  openingProps = {
+    { 'crate', 300, FLOOR_Y - 31 },
+    { 'performer', 430, FLOOR_Y - 24 },
+    { 'ball', 640, FLOOR_Y - 28 },
+    { 'performer', 760, FLOOR_Y - 24 },
+    { 'plank', 860, FLOOR_Y - 8 },
+    { 'bigcrate', 1000, FLOOR_Y - 62 },
+    { 'crate', 225, FLOOR_Y - 31 },
+    { 'crate', 367, FLOOR_Y - 31 },
+    { 'crate', 703, FLOOR_Y - 31 },
+    { 'plank', 532, FLOOR_Y - 8 },
+  },
+}

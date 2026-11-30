@@ -4,70 +4,31 @@
 
 local draw = require 'utils/draw'
 local button = require 'utils/button'
+local CFG = require 'circus_config'
 
 local STEP = 1 / 240
 
-local STAGE = { x = 32, y = 86, w = 1216, h = 614 }
-local FLOOR_Y = 606
-local PLAY = { x1 = 190, y1 = 170, x2 = 1090, y2 = 640 }
-local HUD_H = 84
-local GRAVITY = 9.81 * 64
-local DRAG_TARGET_RANGE = 16
-local DRAG_ANGULAR_DAMPING = 2
-local PERFORMER_BALANCE_FREQ = 5
-local PERFORMER_BALANCE_DAMPING = 0.8
-local FATIGUE_TIME = 8
-local DIZZY_TIME = 8
-local DIZZY_IMPACT_SPEED = 720
-local BALANCE_SPEED_LIMIT = 200
-local BALANCE_BRAKING = 8
-local TUTORIAL_WAIT = 2
-local TUTORIAL_WARN = 5
-local TUTORIAL_FREEZE_AT = 3
-local TUTORIAL_RESULT_DELAY = 3
-local TUTORIAL_DROP = { x = 640, y = FLOOR_Y - 30 }
+local STAGE = CFG.stage
+local FLOOR_Y = CFG.floorY
+local PLAY = CFG.play
+local HUD_H = CFG.hudH
+local GRAVITY = CFG.gravity
+local KINDS = CFG.kinds
+local OUTFITS = CFG.outfits
+local C = CFG.colors
+local PHYSICS = CFG.physics
+local DRAG = CFG.drag
+local PERFORMER = CFG.performer
+local STAGEHAND = CFG.stagehand
+local TUTORIAL = CFG.tutorial
+local SPOT = CFG.spotlight
+local HINT = SPOT.hint
+local REQUEST = CFG.request
+local EGG_MAX = CFG.eggs.max
+
 -- CIRCUS_TUTORIAL enables the guided first show for this session.
-local TUTORIAL_ENABLED = os.getenv('CIRCUS_TUTORIAL') ~= nil
+local TUTORIAL_ENABLED = os.getenv(TUTORIAL.env) ~= nil
 local tutorialSeen = false
-
--- Hint lights swing quickly on a narrow ellipse around the spot.
-local HINT = {
-  rx = 100, ry = 38,
-  spin = 2.6, drift = 0.8,
-  scale = 1.35,
-  join = 3.0, merge = 0.5,
-  -- The main trio keeps a small spread; the fourth is a random extra.
-  spread = { angle = 0.04, tilt = 0.04, spin = 0.015, drift = 0.06,
-    track = 0.04, skew = 0.06, scale = 0.02 },
-  fourth = {
-    speed = 1.3,
-    spread = { angle = 0.2, tilt = 0.2, spin = 0.15, drift = 0.5,
-      track = 0.25, skew = 0.45, scale = 0.2 },
-  },
-}
-
-local C = {
-  gold = { 1.00, 0.79, 0.30 },
-  egg = { 0.68, 0.80, 0.38 },
-  mint = { 0.68, 1.00, 0.84 },
-  white = { 0.93, 0.93, 0.93 },
-  gray = { 0.60, 0.60, 0.62 },
-}
-
-local KINDS = {
-  performer = { shape = 'circle', r = 24 },
-  ball = { shape = 'circle', r = 28 },
-  plank = { shape = 'rect', w = 132, h = 16 },
-  crate = { shape = 'rect', w = 62, h = 62 },
-  bigcrate = { shape = 'rect', w = 124, h = 124 },
-}
-
-local OUTFITS = {
-  { 0.82, 0.17, 0.22 },
-  { 0.10, 0.54, 0.60 },
-  { 0.58, 0.26, 0.66 },
-  { 0.88, 0.54, 0.10 },
-}
 
 local function clamp(v, lo, hi)
   if v < lo then return lo end
@@ -122,14 +83,44 @@ return function ()
   local floats = {}
   local stagehands = {}
   local dragging = nil
-  local spot = nil
+  local spots = {}
+  local tutorialSpot = nil
   local tutorial = nil
   local finishTutorial
   local world = nil
   local floorFixture
-  local firstSpotDelay = 0
+  local showTime = 0
+  local spotSpawnTimer = 0
   local stagehandTimer = 0
   local performerCount = 0
+  local requests = {}
+  local requestTimer = 0
+  local requestSerial = 0
+
+  local function rampProgress(duration)
+    return clamp(showTime / duration, 0, 1)
+  end
+
+  local function spotFrequencyMultiplier()
+    return 1 + (SPOT.maxFrequencyMultiplier - 1) * rampProgress(SPOT.rampTime)
+  end
+
+  local function currentSpotInterval()
+    return SPOT.baseInterval / spotFrequencyMultiplier()
+  end
+
+  local function currentFatigueDuration()
+    return currentSpotInterval() * PERFORMER.fatigueIntervalMultiplier
+  end
+
+  local function currentRequestDelay()
+    local p = rampProgress(REQUEST.rampTime)
+    local minDelay = REQUEST.delayStart.min
+      + (REQUEST.delayEnd.min - REQUEST.delayStart.min) * p
+    local maxDelay = REQUEST.delayStart.max
+      + (REQUEST.delayEnd.max - REQUEST.delayStart.max) * p
+    return minDelay + love.math.random() * (maxDelay - minDelay)
+  end
 
   local confirmLabel = love.graphics.newText(font(34), 'CONFIRM')
   local confirmBtn = button(draw.enclose(confirmLabel, 240, 70), function ()
@@ -200,33 +191,13 @@ return function ()
       shape = love.physics.newRectangleShape(o.w, o.h)
     end
 
-    local density = 0.7
-    if o.kind == 'ball' then density = 0.9
-    elseif o.kind == 'plank' then density = 0.4
-    elseif o.kind == 'crate' or o.kind == 'bigcrate' then density = 0.8
-    end
-
-    o.fixture = love.physics.newFixture(o.body, shape, density)
+    local def = KINDS[o.kind]
+    o.fixture = love.physics.newFixture(o.body, shape, def.density)
     o.fixture:setUserData(o)
-
-    if o.kind == 'performer' then
-      o.fixture:setFriction(0.6)
-      o.fixture:setRestitution(0.05)
-      o.body:setLinearDamping(0.4)
-    elseif o.kind == 'ball' then
-      o.fixture:setFriction(0.18)
-      o.fixture:setRestitution(0.82)
-      o.body:setLinearDamping(0.9)
-      o.body:setAngularDamping(0.9)
-    elseif o.kind == 'plank' then
-      o.fixture:setFriction(1.1)
-      o.fixture:setRestitution(0.05)
-      o.body:setLinearDamping(0.2)
-    elseif o.kind == 'crate' or o.kind == 'bigcrate' then
-      o.fixture:setFriction(1.1)
-      o.fixture:setRestitution(0.05)
-      o.body:setLinearDamping(0.2)
-    end
+    o.fixture:setFriction(def.friction)
+    o.fixture:setRestitution(def.restitution)
+    o.body:setLinearDamping(def.linearDamping)
+    if def.angularDamping then o.body:setAngularDamping(def.angularDamping) end
   end
 
   local function syncObject(o)
@@ -253,7 +224,7 @@ return function ()
     p.riding = nil
   end
 
-  local function newObject(kind, x, y)
+  local function newObject(kind, x, y, outfitIndex)
     local def = KINDS[kind]
     local o = {
       kind = kind, x = x, y = y,
@@ -262,8 +233,13 @@ return function ()
       seed = love.math.random() * math.pi * 2,
     }
     if kind == 'performer' then
-      performerCount = performerCount + 1
-      o.outfit = OUTFITS[(performerCount - 1) % #OUTFITS + 1]
+      if outfitIndex then
+        o.outfitIndex = outfitIndex
+      else
+        performerCount = performerCount + 1
+        o.outfitIndex = (performerCount - 1) % #OUTFITS + 1
+      end
+      o.outfit = OUTFITS[o.outfitIndex]
       o.fatigueTime = 0
       o.dizzyTime = 0
       o.lean = 0
@@ -283,12 +259,12 @@ return function ()
     if o.kind == 'performer' then body:setFixedRotation(true) end
     if o.shape == 'rect' then
       dragging.angularDamping = body:getAngularDamping()
-      body:setAngularDamping(dragging.angularDamping + DRAG_ANGULAR_DAMPING)
+      body:setAngularDamping(dragging.angularDamping + DRAG.angularDamping)
     end
     local joint = love.physics.newMouseJoint(body, x, y)
-    joint:setFrequency(32)
-    joint:setDampingRatio(1)
-    joint:setMaxForce(body:getMass() * 16000)
+    joint:setFrequency(DRAG.jointFrequency)
+    joint:setDampingRatio(DRAG.jointDamping)
+    joint:setMaxForce(body:getMass() * DRAG.maxForce)
     dragging.joint = joint
     dragging.x, dragging.y = x, y
   end
@@ -299,7 +275,7 @@ return function ()
     local dx, dy = dragging.x - x, dragging.y - y
     local gap = math.sqrt(dx * dx + dy * dy)
     -- Limit the pull distance after a large cursor jump to control acceleration.
-    local scale = gap > DRAG_TARGET_RANGE and DRAG_TARGET_RANGE / gap or 1
+    local scale = gap > DRAG.targetRange and DRAG.targetRange / gap or 1
     joint:setTarget(x + dx * scale, y + dy * scale)
   end
 
@@ -311,7 +287,7 @@ return function ()
       h.carrying = false
       if h.age >= h.life then
         h.leaving = true
-        h.leaveTimer = 0.6
+        h.leaveTimer = STAGEHAND.leaveTime
       end
       o.body:destroy()
     else
@@ -328,34 +304,24 @@ return function ()
   ---------------------------------------------------------------------------
   -- Stagehands
 
-  local PROP_WEIGHTS = {
-    { 'performer', 30 },
-    { 'ball', 9 },
-    { 'plank', 8 },
-    { 'crate', 15 },
-    { 'bigcrate', 20 },
-  }
-
   local function randomPropKind()
+    local weights = STAGEHAND.propWeights
     local total = 0
-    for i = 1, #PROP_WEIGHTS do total = total + PROP_WEIGHTS[i][2] end
+    for i = 1, #weights do total = total + weights[i][2] end
     local r = love.math.random() * total
-    for i = 1, #PROP_WEIGHTS do
-      r = r - PROP_WEIGHTS[i][2]
-      if r <= 0 then return PROP_WEIGHTS[i][1] end
+    for i = 1, #weights do
+      r = r - weights[i][2]
+      if r <= 0 then return weights[i][1] end
     end
     return 'performer'
   end
 
   local function bubbleCenter(h)
-    if h.side == 'left' then
-      return 150, 360
-    end
-    return 1130, 360
+    return STAGEHAND.bubbleX[h.side], STAGEHAND.bubbleY
   end
 
   local function spawnStagehand()
-    if #stagehands >= 2 then return false end
+    if #stagehands >= STAGEHAND.max then return false end
     local free = {}
     for _, side in ipairs({ 'left', 'right' }) do
       local taken = false
@@ -368,7 +334,7 @@ return function ()
     local side = free[love.math.random(1, #free)]
     local kind = randomPropKind()
     local h = {
-      side = side, age = 0, life = 30, prop = kind,
+      side = side, age = 0, life = STAGEHAND.life, prop = kind,
       carrying = false, leaving = false, leaveTimer = 0,
       propObj = newObject(kind, 0, 0),
     }
@@ -381,8 +347,8 @@ return function ()
     if h.prop == nil or h.carrying or h.leaving then return end
     local kind = h.prop
     h.carrying = true
-    local o = newObject(kind, x, y)
-    if h.tutorial then o.outfit = h.propObj.outfit end
+    -- Keep the previewed color: the bubble promised this exact performer.
+    local o = newObject(kind, x, y, h.propObj.outfitIndex)
     makeBody(o, false)
     o.held = true
     dragging = { obj = o, offer = h }
@@ -412,8 +378,173 @@ return function ()
     h.prop = nil
     h.carrying = false
     h.leaving = true
-    h.leaveTimer = 0.6
+    h.leaveTimer = STAGEHAND.leaveTime
     print('[circus] prop placed: ' .. o.kind)
+  end
+
+  ---------------------------------------------------------------------------
+  -- Audience wishes
+
+  local function requestCenter(r)
+    return REQUEST.slots[r.slot], REQUEST.y
+  end
+
+  local function performerStackDepth(p)
+    local depth = 1
+    local support = p.riding
+    while support and support.kind == 'performer' do
+      depth = depth + 1
+      support = support.riding
+    end
+    -- A scoring performer can be anywhere in the stack, so count riders too.
+    local rider = p.rider
+    while rider do
+      depth = depth + 1
+      rider = rider.rider
+    end
+    return depth
+  end
+
+  local function randomRequestKind()
+    local weights = REQUEST.weights
+    local total = 0
+    for i = 1, #weights do total = total + weights[i][2] end
+    local r = love.math.random() * total
+    for i = 1, #weights do
+      r = r - weights[i][2]
+      if r <= 0 then return weights[i][1] end
+    end
+    return 'color'
+  end
+
+  -- Ask for a color that is already on stage so the wish is always reachable.
+  local function randomRequestColor(ignore)
+    local present = {}
+    for i = 1, #objects do
+      local o = objects[i]
+      if o.kind == 'performer' and o.outfitIndex then present[o.outfitIndex] = true end
+    end
+    local available, untaken = {}, {}
+    for i = 1, #OUTFITS do
+      if present[i] then
+        available[#available + 1] = i
+        local taken = false
+        for j = 1, #requests do
+          local r = requests[j]
+          if r ~= ignore and r.colorIndex == i and not r.leaving then
+            taken = true
+          end
+        end
+        if not taken then untaken[#untaken + 1] = i end
+      end
+    end
+    local pool = #untaken > 0 and untaken or available
+    if #pool == 0 then
+      for i = 1, #OUTFITS do pool[#pool + 1] = i end
+    end
+    return pool[love.math.random(1, #pool)]
+  end
+
+  -- True when satisfying `a` would also satisfy `b`. Avoids redundant wishes.
+  local function kindImplies(a, b)
+    if a == b then return true end
+    if a == 'stack3' and (b == 'stack2' or b == 'duo') then return true end
+    if a == 'stack2' and b == 'duo' then return true end
+    return false
+  end
+
+  local function requestImplies(a, b)
+    if b.kind == 'color' then
+      return a.colorIndex ~= nil and a.colorIndex == b.colorIndex
+    end
+    if a.kind == 'color' then return false end
+    if not kindImplies(a.kind, b.kind) then return false end
+    if b.colorIndex == nil then return true end
+    return a.colorIndex == b.colorIndex
+  end
+
+  local function wishConflicts(kind, colorIndex, ignore)
+    local candidate = { kind = kind, colorIndex = colorIndex }
+    for i = 1, #requests do
+      local other = requests[i]
+      if other ~= ignore
+        and (requestImplies(candidate, other) or requestImplies(other, candidate)) then
+        return true
+      end
+    end
+    return false
+  end
+
+  local function rollAudienceWish(ignore)
+    for _ = 1, REQUEST.maxRolls do
+      local kind = randomRequestKind()
+      local colorIndex
+      if kind == 'color' or love.math.random() < REQUEST.colorChance then
+        colorIndex = randomRequestColor(ignore)
+      end
+      if not wishConflicts(kind, colorIndex, ignore) then
+        return kind, colorIndex
+      end
+    end
+    return nil
+  end
+
+  local function newAudienceRequest(slot, ignore)
+    local kind, colorIndex = rollAudienceWish(ignore)
+    if kind == nil then return nil end
+    requestSerial = requestSerial + 1
+    return {
+      kind = kind, colorIndex = colorIndex, slot = slot, serial = requestSerial,
+      age = 0, leaving = false, leaveTimer = 0,
+    }
+  end
+
+  local function printAudienceWish(r)
+    print(string.format('[circus] audience wish %d at %.1fs: %s%s',
+      r.serial, now, r.kind, r.colorIndex and (' color=' .. r.colorIndex) or ''))
+  end
+
+  local function anyColor(set)
+    for _ in pairs(set) do return true end
+    return false
+  end
+
+  local function wishMet(r, stats)
+    local color = r.colorIndex
+    if r.kind == 'color' then
+      return color ~= nil and stats.colors[color] == true
+    elseif r.kind == 'ball' then
+      if color then return stats.ballColors[color] == true end
+      return anyColor(stats.ballColors)
+    elseif r.kind == 'high' then
+      if not stats.high or stats.count == 0 then return false end
+      if color then return stats.colors[color] == true end
+      return true
+    elseif r.kind == 'duo' then
+      if stats.count < 2 then return false end
+      if color then return stats.colors[color] == true end
+      return true
+    elseif r.kind == 'stack2' then
+      if color then return stats.stack2Colors[color] == true end
+      return anyColor(stats.stack2Colors)
+    elseif r.kind == 'stack3' then
+      if color then return stats.stack3Colors[color] == true end
+      return anyColor(stats.stack3Colors)
+    end
+    return false
+  end
+
+  local function checkRequests(stats)
+    for i = 1, #requests do
+      local r = requests[i]
+      if not r.leaving and wishMet(r, stats) then
+        r.leaving = true
+        r.leaveTimer = REQUEST.fadeOut
+        local x, y = requestCenter(r)
+        addFloat('YAY!', x, y - REQUEST.yayOffset, C.mint, REQUEST.yaySize)
+        print(string.format('[circus] audience wish %d granted: %s', r.serial, r.kind))
+      end
+    end
   end
 
   ---------------------------------------------------------------------------
@@ -450,18 +581,19 @@ return function ()
   end
 
   local function spawnSpot()
-    local high = love.math.random() < 0.35
-    local r = high and 80 or 106
-    local x = love.math.random(PLAY.x1 + r + 8, PLAY.x2 - r - 8)
-    local yMax = high and 420 or PLAY.y2 - 80
-    local y = love.math.random(PLAY.y1 + r + 30, yMax)
-    spot = {
+    local high = love.math.random() < SPOT.highChance
+    local r = high and SPOT.highRadius or SPOT.normalRadius
+    local x = love.math.random(PLAY.x1 + r + SPOT.sideMargin,
+      PLAY.x2 - r - SPOT.sideMargin)
+    local yMax = high and SPOT.highYMax or PLAY.y2 - SPOT.bottomMargin
+    local y = love.math.random(PLAY.y1 + r + SPOT.minYOffset, yMax)
+    spots[#spots + 1] = {
       phase = 'warn', t = 0,
-      warn = 8.0, onDuration = 0.9, fadeDuration = 0.4,
+      warn = SPOT.warn, onDuration = SPOT.onDuration, fadeDuration = SPOT.fadeDuration,
       x = x, y = y, r = r, high = high, lights = newHintLights(),
     }
-    print(string.format('[circus] spot %s at %d,%d r=%d',
-      high and 'HIGH' or 'normal', x, y, r))
+    print(string.format('[circus] spot %s at %d,%d r=%d t=%.1f',
+      high and 'HIGH' or 'normal', x, y, r, showTime))
   end
 
   local function triggerGameOver()
@@ -475,36 +607,133 @@ return function ()
 
   local function addEgg(x, y)
     if state ~= 'playing' then return end
-    eggs = math.min(5, eggs + 1)
+    eggs = math.min(EGG_MAX, eggs + 1)
     eggShake = 1
     addFloat('EGG +1', x, y, C.egg, 24)
-    print(string.format('[circus] rotten egg (%d/5)', eggs))
-    if eggs >= 5 then triggerGameOver() end
+    print(string.format('[circus] rotten egg (%d/%d)', eggs, EGG_MAX))
+    if eggs >= EGG_MAX then triggerGameOver() end
   end
 
-  local function resolveSpot()
+  local function updateRequests(dt)
+    for i = #requests, 1, -1 do
+      local r = requests[i]
+      r.age = r.age + dt
+      if r.leaving then
+        r.leaveTimer = r.leaveTimer - dt
+        if r.leaveTimer <= 0 then table.remove(requests, i) end
+      end
+    end
+    if state ~= 'playing' or tutorial then return end
+
+    requestTimer = requestTimer - dt
+    if requestTimer > 0 then return end
+
+    local active = 0
+    for i = 1, #requests do
+      if not requests[i].leaving then active = active + 1 end
+    end
+    if active >= REQUEST.max then
+      -- A full house costs an egg, and the oldest wish is pushed out.
+      local oldest
+      for i = 1, #requests do
+        local r = requests[i]
+        if not r.leaving and (oldest == nil or r.serial < oldest.serial) then
+          oldest = r
+        end
+      end
+      if oldest then
+        local slot = oldest.slot
+        local cx, cy = requestCenter(oldest)
+        local oldIndex
+        for i = #requests, 1, -1 do
+          if requests[i] == oldest then
+            oldIndex = i
+            table.remove(requests, i)
+          end
+        end
+        local fresh = newAudienceRequest(slot, oldest)
+        if fresh == nil then
+          table.insert(requests, oldIndex or (#requests + 1), oldest)
+          requestTimer = REQUEST.retryDelay
+          print('[circus] no compatible wish for the full house; retrying')
+          return
+        end
+        requests[#requests + 1] = fresh
+        print(string.format(
+          '[circus] %d wishes waiting: wish %d replaced, egg added',
+          REQUEST.max, oldest.serial))
+        printAudienceWish(fresh)
+        addEgg(cx, cy - REQUEST.eggOffset)
+      end
+      requestTimer = currentRequestDelay()
+      return
+    end
+
+    local used = {}
+    for i = 1, #requests do used[requests[i].slot] = true end
+    for i = 1, #REQUEST.slotOrder do
+      local slot = REQUEST.slotOrder[i]
+      if not used[slot] then
+        local fresh = newAudienceRequest(slot)
+        if fresh == nil then
+          requestTimer = REQUEST.retryDelay
+          print('[circus] no compatible wish; retrying')
+          return
+        end
+        requests[#requests + 1] = fresh
+        printAudienceWish(fresh)
+        requestTimer = currentRequestDelay()
+        return
+      end
+    end
+    requestTimer = REQUEST.retryDelay
+  end
+
+  local function resolveSpot(s)
     local debris = {}
+    local performed = {}
     local gained = 0
     for i = 1, #objects do
       local o = objects[i]
-      if circleHit(o, spot.x, spot.y, spot.r) then
+      if circleHit(o, s.x, s.y, s.r) then
         if o.kind == 'performer' then
           if not canPerform(o) then
             debris[#debris + 1] = o
           else
             local mult = 1
-            if spot.high then mult = mult * 2 end
-            if o.riding then mult = mult * 2 end
+            if s.high then mult = mult * CFG.score.highMultiplier end
+            if o.riding then mult = mult * CFG.score.ridingMultiplier end
             score = score + mult
             gained = gained + mult
+            performed[#performed + 1] = o
             addFloat('+' .. mult, o.x, o.y - 52, C.gold, mult > 2 and 32 or 28)
-            o.fatigueTime = FATIGUE_TIME
-            print(string.format('[circus] performer scores %d (high=%s support=%s)',
-              mult, tostring(spot.high), o.riding and o.riding.kind or 'none'))
+            local fatigue = currentFatigueDuration()
+            o.fatigueTime = fatigue
+            print(string.format(
+              '[circus] performer scores %d (high=%s support=%s interval=%.2f fatigue=%.2f)',
+              mult, tostring(s.high), o.riding and o.riding.kind or 'none',
+              currentSpotInterval(), fatigue))
           end
         end
       end
     end
+
+    local stats = {
+      count = #performed, high = s.high, colors = {},
+      ballColors = {}, stack2Colors = {}, stack3Colors = {},
+    }
+    for i = 1, #performed do
+      local p = performed[i]
+      local depth = performerStackDepth(p)
+      stats.colors[p.outfitIndex] = true
+      if p.riding and p.riding.kind == 'ball' then
+        stats.ballColors[p.outfitIndex] = true
+      end
+      if depth >= 2 then stats.stack2Colors[p.outfitIndex] = true end
+      if depth >= 3 then stats.stack3Colors[p.outfitIndex] = true end
+    end
+    checkRequests(stats)
+
     for i = 1, #debris do
       if state ~= 'playing' then break end
       addEgg(debris[i].x, debris[i].y - 46 - (i - 1) * 32)
@@ -513,22 +742,27 @@ return function ()
       gained, eggs, #debris))
   end
 
-  local function updateSpot(dt)
-    if spot == nil then
-      firstSpotDelay = firstSpotDelay - dt
-      if firstSpotDelay <= 0 then spawnSpot() end
-      return
+  local function updateSpots(dt)
+    for i = #spots, 1, -1 do
+      local s = spots[i]
+      s.t = s.t + dt
+      if s.phase == 'warn' and s.t >= s.warn then
+        s.phase = 'on'
+        s.t = 0
+        resolveSpot(s)
+        if state ~= 'playing' then return end
+      elseif s.phase == 'on' and s.t >= s.onDuration then
+        s.phase = 'fade'
+        s.t = 0
+      elseif s.phase == 'fade' and s.t >= s.fadeDuration then
+        table.remove(spots, i)
+      end
     end
-    spot.t = spot.t + dt
-    if spot.phase == 'warn' and spot.t >= spot.warn then
-      spot.phase = 'on'
-      spot.t = 0
-      resolveSpot()
-    elseif spot.phase == 'on' and spot.t >= spot.onDuration then
-      spot.phase = 'fade'
-      spot.t = 0
-    elseif spot.phase == 'fade' and spot.t >= spot.fadeDuration then
+
+    spotSpawnTimer = spotSpawnTimer - dt
+    if spotSpawnTimer <= 0 then
       spawnSpot()
+      spotSpawnTimer = currentSpotInterval()
     end
   end
 
@@ -544,9 +778,14 @@ return function ()
   resetToTitle = function ()
     clearObjects()
     state = 'title'
-    spot = nil
+    spots = {}
+    tutorialSpot = nil
+    spotSpawnTimer = 0
+    showTime = 0
     stagehands = {}
     floats = {}
+    requests = {}
+    requestTimer = currentRequestDelay()
     tutorial = nil
     score = 0
     eggs = 0
@@ -565,12 +804,17 @@ return function ()
     eggShake = 0
     overTimer = 0
     titleRise = 0
-    spot = nil
+    spots = {}
+    tutorialSpot = nil
+    spotSpawnTimer = SPOT.firstDelay
+    showTime = 0
     stagehands = {}
     floats = {}
+    requests = {}
+    requestTimer = currentRequestDelay()
+    requestSerial = 0
     performerCount = 0
-    firstSpotDelay = 3.2
-    stagehandTimer = 6.5
+    stagehandTimer = STAGEHAND.initialTimer
     tutorial = nil
     closeBtn.enabled = false
 
@@ -586,16 +830,10 @@ return function ()
       return
     end
 
-    addObject('crate', 300, FLOOR_Y - 31)
-    addObject('performer', 430, FLOOR_Y - 24)
-    addObject('ball', 640, FLOOR_Y - 28)
-    addObject('performer', 760, FLOOR_Y - 24)
-    addObject('plank', 860, FLOOR_Y - 8)
-    addObject('bigcrate', 1000, FLOOR_Y - 62)
-    addObject('crate', 225, FLOOR_Y - 31)
-    addObject('crate', 367, FLOOR_Y - 31)
-    addObject('crate', 703, FLOOR_Y - 31)
-    addObject('plank', 532, FLOOR_Y - 8)
+    for i = 1, #CFG.openingProps do
+      local p = CFG.openingProps[i]
+      addObject(p[1], p[2], p[3])
+    end
     print('[circus] game start')
   end
 
@@ -620,8 +858,9 @@ return function ()
 
   local function canMount(p, support)
     local dx, dy = p.x - support.x, p.y - support.y
-    return dy < 0 and math.abs(dx) <= p.r * 0.65
-      and distance(p.x, p.y, support.x, support.y) <= p.r + support.r + 3
+    return dy < 0 and math.abs(dx) <= p.r * PERFORMER.mount.dxFactor
+      and distance(p.x, p.y, support.x, support.y)
+        <= p.r + support.r + PERFORMER.mount.gap
   end
 
   local function updatePerformers(dt)
@@ -642,7 +881,7 @@ return function ()
       addFloat('DIZZY!', o.x, o.y - 66, C.egg, 24)
       print('[circus] performer knocked dizzy')
     end
-    o.dizzyTime = DIZZY_TIME
+    o.dizzyTime = PERFORMER.dizzyTime
     -- Defer releasing the ride until Box2D unlocks the world.
     if o.riding then o.knockedOff = true end
   end
@@ -664,7 +903,7 @@ return function ()
     local bx, by = fb:getBody():getLinearVelocityFromWorldPoint(x, y)
     -- Contact-point velocities include rotation, so a tipping plank can hit
     -- hard at its end. Project onto the normal to measure closing speed.
-    if (ax - bx) * nx + (ay - by) * ny < DIZZY_IMPACT_SPEED then return end
+    if (ax - bx) * nx + (ay - by) * ny < PERFORMER.dizzyImpactSpeed then return end
     if performerA then dizzyPerformer(a) end
     if performerB then dizzyPerformer(b) end
   end
@@ -677,21 +916,22 @@ return function ()
     local body = love.physics.newBody(world, cx, cy, 'static')
     local shape = love.physics.newRectangleShape(w, h)
     local fixture = love.physics.newFixture(body, shape)
-    fixture:setFriction(1)
-    fixture:setRestitution(0.1)
+    fixture:setFriction(PHYSICS.wall.friction)
+    fixture:setRestitution(PHYSICS.wall.restitution)
     return fixture
   end
 
   -- A closed boundary keeps every admitted body on stage, including held props.
   local midX, midY = (PLAY.x1 + PLAY.x2) / 2, (PLAY.y1 + FLOOR_Y) / 2
   local playW, playH = PLAY.x2 - PLAY.x1, FLOOR_Y - PLAY.y1
-  floorFixture = staticBox(midX, FLOOR_Y + 20, playW + 80, 40)
-  staticBox(midX, PLAY.y1 - 20, playW + 80, 40)
-  staticBox(PLAY.x1 - 20, midY, 40, playH)
-  staticBox(PLAY.x2 + 20, midY, 40, playH)
+  local wall = PHYSICS.wall
+  floorFixture = staticBox(midX, FLOOR_Y + wall.inset, playW + wall.thickness * 2, wall.thickness)
+  staticBox(midX, PLAY.y1 - wall.inset, playW + wall.thickness * 2, wall.thickness)
+  staticBox(PLAY.x1 - wall.inset, midY, wall.thickness, playH)
+  staticBox(PLAY.x2 + wall.inset, midY, wall.thickness, playH)
 
   local function surfaceSpeed(support)
-    local bestNormalY = 0.6
+    local bestNormalY = PHYSICS.surfaceNormalThreshold
     local speed = 0
     for _, contact in ipairs(support.body:getContacts()) do
       if contact:isTouching() then
@@ -723,9 +963,10 @@ return function ()
     local direction = vx < 0 and -1 or 1
     dizzyPerformer(p)
     breakRide(p)
-    p.lean = direction * 0.9
+    p.lean = direction * PERFORMER.topple.lean
     local mass = p.body:getMass()
-    p.body:applyLinearImpulse(direction * mass * 105, -mass * 60)
+    p.body:applyLinearImpulse(direction * mass * PERFORMER.topple.impulseX,
+      -mass * PERFORMER.topple.impulseY)
   end
 
   local function balanceSpeed(p)
@@ -737,18 +978,21 @@ return function ()
   local function updateBalance(p, dt)
     local support = p.riding
     local fastest = balanceSpeed(p)
-    if math.abs(fastest) > BALANCE_SPEED_LIMIT then
+    local bal = PERFORMER.balance
+    if math.abs(fastest) > bal.speedLimit then
       topple(p, fastest)
       return
     end
 
     local slip = support.body:getLinearVelocity() - surfaceSpeed(support)
-    local sway = love.math.noise(p.seed, now * 1.8) * 2 - 1
-    local acceleration = -BALANCE_BRAKING * slip + sway * 15
+    local sway = love.math.noise(p.seed, now * bal.swayFrequency) * 2 - 1
+    local acceleration = -bal.braking * slip + sway * bal.swayForce
     support.body:applyForce(support.body:getMass() * acceleration, 0)
-    updateRideTarget(p, clamp(sway * 2 - slip * 0.018, -5, 5))
-    local lean = clamp(sway * 0.20 - slip * 0.0014, -0.25, 0.25)
-    p.lean = p.lean + (lean - p.lean) * math.min(1, dt * 12)
+    updateRideTarget(p, clamp(sway * bal.swayOffset - slip * bal.slipOffset,
+      -bal.rideOffsetLimit, bal.rideOffsetLimit))
+    local lean = clamp(sway * bal.leanSway - slip * bal.leanSlip,
+      -bal.leanLimit, bal.leanLimit)
+    p.lean = p.lean + (lean - p.lean) * math.min(1, dt * bal.leanFollow)
   end
 
   local function updateRiders()
@@ -762,8 +1006,10 @@ return function ()
             and p.riding == nil and canMount(p, b) then
             p.riding = b
             b.rider = p
-            p.rideJoint = love.physics.newMotorJoint(b.body, p.body, 0.25, true)
-            p.rideJoint:setMaxForce(p.body:getMass() * GRAVITY * 3)
+            p.rideJoint = love.physics.newMotorJoint(b.body, p.body,
+              PERFORMER.mount.jointFrequency, true)
+            p.rideJoint:setMaxForce(p.body:getMass() * GRAVITY
+              * PERFORMER.mount.rideMaxForceGravity)
             p.rideJoint:setMaxTorque(0)
             updateRideTarget(p, 0)
             local label = b.kind == 'ball' and 'BALL x2' or 'STACK x2'
@@ -781,21 +1027,24 @@ return function ()
     local angle = body:getAngle()
     local tilt = math.atan2(math.sin(angle), math.cos(angle))
     local angularVelocity = body:getAngularVelocity()
-    local frequency = PERFORMER_BALANCE_FREQ
+    local frequency = PERFORMER.selfRightFrequency
     body:applyTorque(-body:getInertia() * frequency
-      * (frequency * tilt + 2 * PERFORMER_BALANCE_DAMPING * angularVelocity))
+      * (frequency * tilt + 2 * PERFORMER.selfRightDamping * angularVelocity))
   end
 
   local function updatePerformerLean(p, dt)
     local lean = 0
     if p.held then
+      local held = PERFORMER.heldLean
       local vx = p.body:getLinearVelocity()
       local _, _, grabX, grabY = dragging.joint:getAnchors()
       local pull = dragging.x - grabX
       local direction = grabY < p.y and 1 or -1
-      lean = clamp(direction * (vx * 0.00065 + pull * 0.006), -0.18, 0.18)
+      lean = clamp(direction * (vx * held.velocity + pull * held.pull),
+        -held.limit, held.limit)
     end
-    p.lean = p.lean + (lean - p.lean) * math.min(1, dt * 9)
+    p.lean = p.lean + (lean - p.lean)
+      * math.min(1, dt * PERFORMER.heldLean.follow)
   end
 
   local function updatePhysics(dt)
@@ -817,7 +1066,7 @@ return function ()
         end
       end
     end
-    world:update(dt, 12, 8)
+    world:update(dt, PHYSICS.velocityIterations, PHYSICS.positionIterations)
     for i = 1, #objects do syncObject(objects[i]) end
     for i = 1, #objects do
       local p = objects[i]
@@ -827,7 +1076,7 @@ return function ()
         local vx = balanceSpeed(p)
         if p.knockedOff then
           breakRide(p)
-        elseif math.abs(vx) > BALANCE_SPEED_LIMIT then
+        elseif math.abs(vx) > PERFORMER.balance.speedLimit then
           topple(p, vx)
         elseif distance(p.x, p.y, b.x, b.y - b.r - p.r) > p.r then
           breakRide(p)
@@ -849,7 +1098,7 @@ return function ()
       elseif not h.tutorial and h.age >= h.life then
         if not h.carrying then
           h.leaving = true
-          h.leaveTimer = 0.6
+          h.leaveTimer = STAGEHAND.leaveTime
           print('[circus] stagehand ' .. h.side .. ' leaves')
         end
       end
@@ -859,9 +1108,10 @@ return function ()
     stagehandTimer = stagehandTimer - dt
     if stagehandTimer <= 0 then
       if spawnStagehand() then
-        stagehandTimer = 20 + love.math.random() * 8
+        stagehandTimer = STAGEHAND.spawnMin
+          + love.math.random() * (STAGEHAND.spawnMax - STAGEHAND.spawnMin)
       else
-        stagehandTimer = 2.5
+        stagehandTimer = STAGEHAND.retry
       end
     end
   end
@@ -876,43 +1126,47 @@ return function ()
   end
 
   local function spawnTutorialSpot(p)
-    local r = 106
+    local r = TUTORIAL.spotRadius
     local lo, hi
     if p.x < W / 2 then
-      lo = math.max(PLAY.x1 + r + 20, W * 0.62)
-      hi = math.min(PLAY.x2 - r - 20, W * 0.80)
+      lo = math.max(PLAY.x1 + r + TUTORIAL.xMargin, W * TUTORIAL.nearMin)
+      hi = math.min(PLAY.x2 - r - TUTORIAL.xMargin, W * TUTORIAL.nearMax)
     else
-      lo = math.max(PLAY.x1 + r + 20, W * 0.20)
-      hi = math.min(PLAY.x2 - r - 20, W * 0.38)
+      lo = math.max(PLAY.x1 + r + TUTORIAL.xMargin, W * TUTORIAL.farMin)
+      hi = math.min(PLAY.x2 - r - TUTORIAL.xMargin, W * TUTORIAL.farMax)
     end
-    spot = {
+    tutorialSpot = {
       phase = 'warn', t = 0,
-      warn = TUTORIAL_WARN, onDuration = 0.9, fadeDuration = 0.4,
-      x = love.math.random(lo, hi), y = FLOOR_Y - 60, r = r, high = false,
+      warn = TUTORIAL.warn, onDuration = SPOT.onDuration,
+      fadeDuration = SPOT.fadeDuration,
+      x = love.math.random(lo, hi), y = FLOOR_Y - TUTORIAL.spotYOffset,
+      r = r, high = false,
       lights = newHintLights(), tutorial = true,
-      freezeAfter = TUTORIAL_FREEZE_AT, frozen = false,
+      freezeAfter = TUTORIAL.freezeAt, frozen = false,
     }
-    print(string.format('[circus] tutorial spot at %d,%d r=%d', spot.x, spot.y, r))
+    print(string.format('[circus] tutorial spot at %d,%d r=%d',
+      tutorialSpot.x, tutorialSpot.y, r))
   end
 
   local function updateTutorialSpot(dt)
     local p = tutorialPerformer()
-    local inside = p ~= nil and circleHit(p, spot.x, spot.y, spot.r)
+    local inside = p ~= nil
+      and circleHit(p, tutorialSpot.x, tutorialSpot.y, tutorialSpot.r)
     local ready = inside and p and not p.held
     tutorial.inside = inside
-    tutorial.frozen = not ready and spot.t >= spot.freezeAfter
-    spot.frozen = tutorial.frozen
-    spot.inside = inside
-    if not tutorial.frozen then spot.t = spot.t + dt end
-    if spot.t < spot.warn then return end
+    tutorial.frozen = not ready and tutorialSpot.t >= tutorialSpot.freezeAfter
+    tutorialSpot.frozen = tutorial.frozen
+    tutorialSpot.inside = inside
+    if not tutorial.frozen then tutorialSpot.t = tutorialSpot.t + dt end
+    if tutorialSpot.t < tutorialSpot.warn then return end
 
     if inside then
       score = score + 1
       addFloat('+1', p.x, p.y - 52, C.gold, 30)
     end
-    spot.phase = 'on'
-    spot.t = 0
-    spot.frozen = false
+    tutorialSpot.phase = 'on'
+    tutorialSpot.t = 0
+    tutorialSpot.frozen = false
     tutorial.phase = 'result'
     tutorial.t = 0
     tutorial.frozen = false
@@ -933,7 +1187,7 @@ return function ()
       local p = tutorialPerformer()
       if p and not p.held then
         tutorial.t = tutorial.t + dt
-        if tutorial.t >= TUTORIAL_WAIT then
+        if tutorial.t >= TUTORIAL.wait then
           spawnTutorialSpot(p)
           tutorial.phase = 'warn'
           tutorial.t = 0
@@ -943,16 +1197,16 @@ return function ()
       updateTutorialSpot(dt)
     elseif tutorial.phase == 'result' then
       tutorial.t = tutorial.t + dt
-      if spot.phase == 'on' then
-        spot.t = spot.t + dt
-        if spot.t >= spot.onDuration then
-          spot.phase = 'fade'
-          spot.t = 0
+      if tutorialSpot.phase == 'on' then
+        tutorialSpot.t = tutorialSpot.t + dt
+        if tutorialSpot.t >= tutorialSpot.onDuration then
+          tutorialSpot.phase = 'fade'
+          tutorialSpot.t = 0
         end
-      elseif spot.phase == 'fade' then
-        spot.t = math.min(spot.fadeDuration, spot.t + dt)
+      elseif tutorialSpot.phase == 'fade' then
+        tutorialSpot.t = math.min(tutorialSpot.fadeDuration, tutorialSpot.t + dt)
       end
-      if tutorial.t >= TUTORIAL_RESULT_DELAY then
+      if tutorial.t >= TUTORIAL.resultDelay then
         tutorial.phase = 'rules'
         closeBtn.enabled = true
       end
@@ -967,8 +1221,10 @@ return function ()
     if tutorial then
       updateTutorial(dt)
     else
+      showTime = showTime + dt
       updateStagehands(dt)
-      updateSpot(dt)
+      updateSpots(dt)
+      updateRequests(dt)
     end
   end
 
@@ -1174,24 +1430,24 @@ return function ()
   ---------------------------------------------------------------------------
   -- Spotlight
 
-  local function drawHintSpots(light)
+  local function drawHintSpots(s, light)
     -- Pale, bigger versions of the spot; they merge into it at the end.
-    local remain = spot.warn - spot.t
+    local remain = s.warn - s.t
     local e = clamp((HINT.merge - remain) / HINT.merge, 0, 1)
     e = e * e * (3 - 2 * e)
     local count = remain > HINT.join and 3 or 4
 
     -- Centre only the main trio; the fourth light moves independently.
     local sumX, sumY = 0, 0
-    for i, h in ipairs(spot.lights) do
-      local phase = h.angle + spot.t * h.spin
-      local track = h.tilt + spot.t * h.drift
+    for i, h in ipairs(s.lights) do
+      local phase = h.angle + s.t * h.spin
+      local track = h.tilt + s.t * h.drift
       local tc, ts = math.cos(track), math.sin(track)
       local ox = math.cos(phase) * h.rx
       local oy = math.sin(phase) * h.ry
       local sx = ox + oy * h.skew
-      h.x = spot.x + sx * tc - oy * ts
-      h.y = spot.y + sx * ts + oy * tc
+      h.x = s.x + sx * tc - oy * ts
+      h.y = s.y + sx * ts + oy * tc
       -- The fourth light fades in as it joins.
       h.a = i == 4 and clamp((HINT.join - remain) / 0.3, 0, 1) or 1
       if i <= 3 then
@@ -1199,18 +1455,18 @@ return function ()
         sumY = sumY + h.y
       end
     end
-    local shiftX = sumX / 3 - spot.x
-    local shiftY = sumY / 3 - spot.y
+    local shiftX = sumX / 3 - s.x
+    local shiftY = sumY / 3 - s.y
 
     love.graphics.setBlendMode('add')
     for i = 1, count do
-      local h = spot.lights[i]
+      local h = s.lights[i]
       local x = h.x - shiftX
       local y = h.y - shiftY
-      local r = spot.r * h.scale
-      x = x + (spot.x - x) * e
-      y = y + (spot.y - y) * e
-      r = r + (spot.r - r) * e
+      local r = s.r * h.scale
+      x = x + (s.x - x) * e
+      y = y + (s.y - y) * e
+      r = r + (s.r - r) * e
 
       love.graphics.setColor(light[1], light[2], light[3], 0.05 * h.a)
       love.graphics.circle('fill', x, y, r)
@@ -1218,29 +1474,29 @@ return function ()
     love.graphics.setBlendMode('alpha')
   end
 
-  local function drawSpot()
-    if spot == nil then return end
+  local function drawSpot(s)
+    if s == nil then return end
     -- No visual difference between normal and high spots for now.
-    local light = { 1.0, 0.93, 0.60 }
-    local x, y, r = spot.x, spot.y, spot.r
+    local light = SPOT.light
+    local x, y, r = s.x, s.y, s.r
 
-    if spot.phase == 'warn' then
-      drawHintSpots(light)
-      if spot.tutorial then
+    if s.phase == 'warn' then
+      drawHintSpots(s, light)
+      if s.tutorial then
         love.graphics.setColor(light[1], light[2], light[3], 0.9)
         love.graphics.setLineWidth(2)
         dashedCircle(x, y, r, 30, 0.55)
-        if spot.frozen then
-          local hint = spot.inside and 'RELEASE IN THE LIGHT' or 'DRAG INTO THE LIGHT'
+        if s.frozen then
+          local hint = s.inside and 'RELEASE IN THE LIGHT' or 'DRAG INTO THE LIGHT'
           printCentered(hint, 16, x, y - r - 20, light)
         end
       end
     else
       local a
-      if spot.phase == 'on' then
-        a = math.min(1, spot.t / 0.10) * math.min(1, (spot.onDuration - spot.t) / 0.16)
+      if s.phase == 'on' then
+        a = math.min(1, s.t / 0.10) * math.min(1, (s.onDuration - s.t) / 0.16)
       else
-        a = math.max(0, 1 - spot.t / spot.fadeDuration)
+        a = math.max(0, 1 - s.t / s.fadeDuration)
       end
       love.graphics.setColor(light[1], light[2], light[3], 0.08 * a)
       love.graphics.polygon('fill', x - 22, STAGE.y, x + 22, STAGE.y, x + r, y, x - r, y)
@@ -1256,16 +1512,21 @@ return function ()
     end
   end
 
+  local function drawSpots()
+    for i = 1, #spots do drawSpot(spots[i]) end
+    if tutorialSpot then drawSpot(tutorialSpot) end
+  end
+
   ---------------------------------------------------------------------------
   -- Stagehands
 
   local function drawStagehand(h)
     local side = h.side
-    local baseX = side == 'left' and 88 or 1192
+    local baseX = STAGEHAND.baseX[side]
     local outDir = side == 'left' and -1 or 1
-    local leaveP = h.leaving and (1 - h.leaveTimer / 0.6) or 0
-    local x = baseX + outDir * leaveP * 110
-    local y = 606
+    local leaveP = h.leaving and (1 - h.leaveTimer / STAGEHAND.leaveTime) or 0
+    local x = baseX + outDir * leaveP * STAGEHAND.leaveSlide
+    local y = STAGEHAND.footY
 
     love.graphics.setColor(0.75, 0.75, 0.77, 1)
     love.graphics.setLineWidth(6)
@@ -1284,8 +1545,8 @@ return function ()
     love.graphics.line(x + inward * 12, y - 96, x + inward * 30, y - 135)
 
     local bx, by = bubbleCenter(h)
-    bx = bx + outDir * leaveP * 110
-    local bw, bh = 150, 130
+    bx = bx + outDir * leaveP * STAGEHAND.leaveSlide
+    local bw, bh = STAGEHAND.bubbleW, STAGEHAND.bubbleH
     local tailX = x + inward * 30
 
     love.graphics.setColor(0.93, 0.93, 0.93, 1)
@@ -1306,7 +1567,7 @@ return function ()
     if h.prop and not h.carrying then
       love.graphics.push()
       love.graphics.translate(bx, by + 10)
-      love.graphics.scale(0.62)
+      love.graphics.scale(STAGEHAND.previewScale)
       local preview = h.propObj
       preview.x, preview.y = 0, 0
       if preview.kind == 'performer' then
@@ -1379,11 +1640,11 @@ return function ()
       local h = stagehands[1]
       if h == nil then return end
       local bx, by = bubbleCenter(h)
-      drawHintHand(bx, by + 10, TUTORIAL_DROP.x, TUTORIAL_DROP.y, 1.7)
+      drawHintHand(bx, by + 10, TUTORIAL.drop.x, TUTORIAL.drop.y, 1.7)
     elseif tutorial.phase == 'warn' and tutorial.frozen and not tutorial.inside then
       local p = tutorialPerformer()
-      if p and spot then
-        drawHintHand(p.x, p.y - 20, spot.x, spot.y, 1.4)
+      if p and tutorialSpot then
+        drawHintHand(p.x, p.y - 20, tutorialSpot.x, tutorialSpot.y, 1.4)
       end
     end
   end
@@ -1428,8 +1689,8 @@ return function ()
     local label = 'ROTTEN EGGS'
     local lw = font(15):getWidth(label)
     love.graphics.print(label, W - 40 - lw, 14)
-    for i = 1, 5 do
-      local ex = W - 40 - (5 - i) * 30
+    for i = 1, EGG_MAX do
+      local ex = W - 40 - (EGG_MAX - i) * 30
       local wob = math.sin(now * 40 + i) * 3 * eggShake
       drawEggIcon(ex, 52 + wob, i <= eggs, 1.15)
     end
@@ -1467,8 +1728,12 @@ return function ()
         W / 2, H * 0.57, C.white, 0.85)
       printCentered('TIRED OR DIZZY PERFORMERS ARE CLUTTER', 16,
         W / 2, H * 0.62, C.white, 0.65)
-      printCentered('EACH LIT CLUTTER ITEM ADDS ONE EGG - FIVE ENDS THE SHOW', 15,
+      printCentered('EACH LIT CLUTTER ITEM ADDS ONE EGG - '
+        .. EGG_MAX .. ' ENDS THE SHOW', 15,
         W / 2, H * 0.67, C.white, 0.60)
+      printCentered('AUDIENCE WISHES APPEAR BELOW - '
+        .. REQUEST.max .. ' WAITING ADD AN EGG', 15,
+        W / 2, H * 0.715, C.white, 0.60)
       local blink = 0.55 + 0.45 * math.sin(now * 3)
       printCentered('CLICK ANYWHERE TO START', 30, W / 2, H * 0.78, C.gold, blink)
     end
@@ -1495,18 +1760,19 @@ return function ()
     printCentered('SHOW IS OVER', 48, W / 2, py + 64, C.white, a)
     printCentered('FINAL SCORE', 18, W / 2, py + 122, C.gray, 0.9 * a)
     printCentered(tostring(score), 90, W / 2, py + 188, C.gold, a)
-    printCentered('FIVE ROTTEN EGGS', 17, W / 2, py + 258, C.egg, 0.9 * a)
+    printCentered(EGG_MAX .. ' ROTTEN EGGS', 17, W / 2, py + 258, C.egg, 0.9 * a)
     if overTimer > 0.55 then
       love.graphics.setColor(0.93, 0.93, 0.93, 1)
       confirmBtn:draw()
     end
   end
 
-  local function drawMiniPerformer(x, y, scale)
+  local function drawMiniPerformer(x, y, scale, outfit)
+    outfit = outfit or OUTFITS[1]
     love.graphics.push()
     love.graphics.translate(x, y)
     love.graphics.scale(scale)
-    drawPerformer({ x = 0, y = 0, r = 24, outfit = OUTFITS[1],
+    drawPerformer({ x = 0, y = 0, r = 24, outfit = outfit,
       lean = 0, angle = 0, seed = 0, fatigueTime = 0, dizzyTime = 0,
       held = false })
     love.graphics.pop()
@@ -1518,6 +1784,109 @@ return function ()
     love.graphics.scale(scale)
     drawBall({ x = 0, y = 0, r = 28, angle = 0 })
     love.graphics.pop()
+  end
+
+  local function drawMiniCrate(x, y, scale, big)
+    local size = big and 124 or 62
+    love.graphics.push()
+    love.graphics.translate(x, y)
+    love.graphics.scale(scale)
+    drawCrate({ x = 0, y = 0, w = size, h = size, angle = 0 })
+    love.graphics.pop()
+  end
+
+  local function drawRequestIcon(r, x, y)
+    love.graphics.push()
+    love.graphics.translate(x, y)
+
+    -- A warm halo makes every wish read as "perform here".
+    love.graphics.setColor(1, 0.90, 0.55, 0.14)
+    love.graphics.circle('fill', 0, 2, 23)
+    love.graphics.setColor(1, 0.95, 0.75, 0.20)
+    love.graphics.circle('fill', 0, 2, 14)
+
+    -- Uncolored wishes use black actors; a requested color tints one actor.
+    local accent = r.colorIndex and OUTFITS[r.colorIndex] or REQUEST.blackOutfit
+
+    if r.kind == 'color' then
+      love.graphics.setColor(accent[1], accent[2], accent[3], 0.30)
+      love.graphics.circle('fill', 0, 3, 19)
+      drawMiniPerformer(0, 6, 0.60, accent)
+    elseif r.kind == 'ball' then
+      drawMiniBall(0, 16, 0.40)
+      drawMiniPerformer(0, -6, 0.45, accent)
+    elseif r.kind == 'high' then
+      drawMiniCrate(0, 16, 0.29, true)
+      drawMiniPerformer(0, -13, 0.44, accent)
+      love.graphics.setColor(1, 0.82, 0.32, 0.95)
+      love.graphics.setLineWidth(2.5)
+      love.graphics.line(-19, 6, -19, -5)
+      love.graphics.line(-19, -5, -24, 1)
+      love.graphics.line(-19, -5, -14, 1)
+    elseif r.kind == 'duo' then
+      drawMiniPerformer(-12, 8, 0.46, accent)
+      drawMiniPerformer(12, 8, 0.46, REQUEST.blackOutfit)
+    elseif r.kind == 'stack2' then
+      drawMiniPerformer(0, 11, 0.45, REQUEST.blackOutfit)
+      drawMiniPerformer(0, -11, 0.45, accent)
+    elseif r.kind == 'stack3' then
+      drawMiniPerformer(0, 16, 0.34, REQUEST.blackOutfit)
+      drawMiniPerformer(0, 0, 0.34, REQUEST.blackOutfit)
+      drawMiniPerformer(0, -16, 0.34, accent)
+    end
+
+    love.graphics.pop()
+  end
+
+  local function drawRequestBubbles()
+    for i = 1, #requests do
+      local r = requests[i]
+      local bx, by = requestCenter(r)
+      local scale = 1
+      if r.leaving then
+        local p = 1 - math.max(0, r.leaveTimer) / REQUEST.fadeOut
+        scale = 1 - p * p
+      elseif r.age < REQUEST.spawnIn then
+        local t = math.min(1, r.age / REQUEST.spawnIn)
+        local e = 1 - (1 - t) ^ 3
+        scale = 0.62 + 0.38 * e
+      end
+      if scale < 0.01 then scale = 0.01 end
+
+      love.graphics.push()
+      love.graphics.translate(bx, by)
+      love.graphics.scale(scale)
+
+      -- Three shrinking thought-trail dots, tucked inside the stage apron.
+      local dots = { { -24, 38, 5.2 }, { -31, 46, 3.9 }, { -36, 52.5, 2.7 } }
+      for k = 1, #dots do
+        local d = dots[k]
+        love.graphics.setColor(0.95, 0.95, 0.92, 1)
+        love.graphics.circle('fill', d[1], d[2], d[3])
+        love.graphics.setColor(0.08, 0.08, 0.09, 1)
+        love.graphics.setLineWidth(2)
+        love.graphics.circle('line', d[1], d[2], d[3])
+      end
+
+      -- Scalloped cloud instead of the stagehands' square speech bubble.
+      local pts = {}
+      local n = 64
+      for k = 0, n - 1 do
+        local a = k / n * math.pi * 2
+        local bump = 1 + 0.055 * math.sin(a * 7 + 0.4)
+        pts[#pts + 1] = math.cos(a) * REQUEST.rx * bump
+        pts[#pts + 1] = math.sin(a) * REQUEST.ry * bump
+      end
+      love.graphics.setColor(0.96, 0.95, 0.91, 1)
+      love.graphics.polygon('fill', pts)
+      love.graphics.setColor(0.08, 0.08, 0.09, 1)
+      love.graphics.setLineWidth(2)
+      love.graphics.polygon('line', pts)
+
+      drawRequestIcon(r, 0, 1)
+
+      love.graphics.pop()
+    end
   end
 
   local function drawRules()
@@ -1581,7 +1950,7 @@ return function ()
       local h = stagehands[i]
       if h.prop and not h.carrying and not h.leaving then
         local bx, by = bubbleCenter(h)
-        if distance(x, y, bx, by + 10) <= 42 then
+        if distance(x, y, bx, by + 10) <= STAGEHAND.bubbleReach then
           takeFromBubble(h, x, y)
           return
         end
@@ -1646,7 +2015,7 @@ return function ()
 
   s.update = function ()
     now = now + STEP
-    eggShake = math.max(0, eggShake - STEP * 2.2)
+    eggShake = math.max(0, eggShake - STEP * CFG.eggs.shakeRecovery)
     updateFloats(STEP)
 
     if state == 'playing' then
@@ -1664,8 +2033,9 @@ return function ()
   s.draw = function ()
     drawBackground()
     drawObjects()
-    drawSpot()
+    drawSpots()
     for i = 1, #stagehands do drawStagehand(stagehands[i]) end
+    drawRequestBubbles()
     if tutorial then drawTutorialHand() end
     drawTitle()
     if state ~= 'title' then drawHUD() end
