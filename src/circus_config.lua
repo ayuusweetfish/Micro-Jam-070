@@ -38,6 +38,8 @@ return {
       friction = 1.1, restitution = 0.05, linearDamping = 0.2 },
     bigcrate = { shape = 'rect', w = 124, h = BIG_CRATE_H, density = 0.8,
       friction = 1.1, restitution = 0.05, linearDamping = 0.2 },
+    trumpet = { shape = 'rect', w = 52, h = 24, density = 0.35,
+      friction = 0.8, restitution = 0.05, linearDamping = 0.3 },
   },
 
   -- Drag -------------------------------------------------------------------
@@ -168,7 +170,7 @@ return {
     positionTries = 40,
     positionGridStep = 24,
     retryDelay = 0.5,
-    light = { 1.0, 0.93, 0.60 },
+    light = { 0.40, 0.70, 1.00 },
     hint = {
       rx = 100, ry = 38,
       spin = 2.6, drift = 0.8,
@@ -197,6 +199,7 @@ return {
       { 'ball', 0.5 },
       { 'high', 0.5 },
       { 'higher', 0.1 },
+      { 'trumpet', 0.5 },
       { 'duo', 0.5 },
       { 'stack2', 0.25 },
       { 'stack3', 0.1 },
@@ -217,6 +220,16 @@ return {
     eggOffset = 28,
   },
 
+  -- Trumpet prop and pickup behaviour --------------------------------------
+  trumpet = {
+    pickupCooldown = 0.4,
+    dropOffset = 52,
+    dropYOffset = -8,
+    carryX = 15,
+    carryY = -20,
+    carryScale = 0.62,
+  },
+
   -- Colors and outfits -----------------------------------------------------
   colors = {
     gold = { 1.00, 0.79, 0.30 },
@@ -224,6 +237,7 @@ return {
     mint = { 0.68, 1.00, 0.84 },
     white = { 0.93, 0.93, 0.93 },
     gray = { 0.60, 0.60, 0.62 },
+    blue = { 0.40, 0.70, 1.00 },
   },
   outfits = {
     { 0.82, 0.17, 0.22 },
@@ -244,5 +258,6 @@ return {
     { 'crate', 367, FLOOR_Y - 31 },
     { 'crate', 703, FLOOR_Y - 31 },
     { 'plank', 532, FLOOR_Y - 8 },
+    { 'trumpet', 550, FLOOR_Y - 28 },
   },
 }

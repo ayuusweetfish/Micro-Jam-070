@@ -26,6 +26,7 @@ local HINT = SPOT.hint
 local REQUEST = CFG.request
 local EGG_MAX = CFG.eggs.max
 local BG = CFG.background
+local TRUMPET = CFG.trumpet
 
 -- CIRCUS_TUTORIAL enables the guided first show for this session.
 local TUTORIAL_ENABLED = os.getenv(TUTORIAL.env) ~= nil
@@ -410,6 +411,66 @@ return function ()
   end
 
   ---------------------------------------------------------------------------
+  -- Trumpet
+
+  local function dropTrumpet(p)
+    local t = p.trumpet
+    if t == nil then return end
+    p.trumpet = nil
+    t.carriedBy = nil
+    t.held = false
+
+    local dir = p.x < W / 2 and 1 or -1
+    local tx = clamp(p.x + dir * TRUMPET.dropOffset,
+      PLAY.x1 + t.w / 2 + 2, PLAY.x2 - t.w / 2 - 2)
+    t.body:setPosition(tx, p.y + TRUMPET.dropYOffset)
+    t.body:setAngle(0)
+    t.body:setLinearVelocity(0, 0)
+    t.body:setAngularVelocity(0)
+    t.body:setActive(true)
+    t.angle = 0
+    t.pickupCooldown = TRUMPET.pickupCooldown
+    print('[circus] trumpet dropped')
+  end
+
+  local function pickupTrumpet(p, t)
+    if p.trumpet or t.carriedBy then return end
+    p.trumpet = t
+    t.carriedBy = p
+    t.held = true
+    t.body:setActive(false)
+    addFloat('TOOT!', p.x, p.y - 70, C.gold, 20)
+    print('[circus] performer picks up trumpet')
+  end
+
+  local function updateTrumpets(dt)
+    for i = 1, #objects do
+      local t = objects[i]
+      if t.kind == 'trumpet' then
+        if t.pickupCooldown and t.pickupCooldown > 0 then
+          t.pickupCooldown = math.max(0, t.pickupCooldown - dt)
+        end
+        if not t.carriedBy and not t.held then
+          local chosen
+          for _, contact in ipairs(t.body:getContacts()) do
+            if contact:isTouching() then
+              local fa, fb = contact:getFixtures()
+              local other = (fa == t.fixture and fb or fa):getUserData()
+              if other and other.kind == 'performer' and not other.held
+                and not other.trumpet
+                and (not t.pickupCooldown or t.pickupCooldown <= 0) then
+                chosen = other
+                break
+              end
+            end
+          end
+          if chosen then pickupTrumpet(chosen, t) end
+        end
+      end
+    end
+  end
+
+  ---------------------------------------------------------------------------
   -- Audience wishes
 
   local function requestCenter(r)
@@ -550,6 +611,9 @@ return function ()
     elseif r.kind == 'higher' then
       if color then return stats.higherColors[color] == true end
       return anyColor(stats.higherColors)
+    elseif r.kind == 'trumpet' then
+      if color then return stats.trumpetColors[color] == true end
+      return anyColor(stats.trumpetColors)
     elseif r.kind == 'duo' then
       if stats.count < 2 then return false end
       if color then return stats.colors[color] == true end
@@ -786,13 +850,14 @@ return function ()
     local stats = {
       count = #performed, colors = {},
       ballColors = {}, stack2Colors = {}, stack3Colors = {},
-      highColors = {}, higherColors = {},
+      highColors = {}, higherColors = {}, trumpetColors = {},
     }
     for i = 1, #performed do
       local p = performed[i]
       local depth = performerStackDepth(p)
       local height = FLOOR_Y - (p.y + p.r)
       stats.colors[p.outfitIndex] = true
+      if p.trumpet then stats.trumpetColors[p.outfitIndex] = true end
       if p.riding and p.riding.kind == 'ball' then
         stats.ballColors[p.outfitIndex] = true
       end
@@ -927,6 +992,7 @@ return function ()
   end
 
   local function beginDrag(o, x, y)
+    if o.trumpet then dropTrumpet(o) end
     if o.riding then breakRide(o) end
     if o.rider then breakRide(o.rider) end
     o.held = true
@@ -1168,6 +1234,7 @@ return function ()
       end
     end
     updateRiders()
+    updateTrumpets(dt)
   end
 
   local function updateStagehands(dt, allowSpawn)
@@ -1321,6 +1388,55 @@ return function ()
     draw.img('overlay', W / 2, H / 2, W, H)
   end
 
+  local function drawTrumpetAt(x, y, w, h, angle)
+    love.graphics.push()
+    love.graphics.translate(x, y)
+    love.graphics.rotate(angle or 0)
+    local hw, hh = w / 2, h / 2
+
+    -- Mouthpiece and lead pipe.
+    love.graphics.setColor(0.80, 0.62, 0.18, 1)
+    love.graphics.rectangle('fill', -hw, -h * 0.12, w * 0.22, h * 0.24, 2)
+
+    -- Main tube.
+    love.graphics.setColor(0.92, 0.72, 0.24, 1)
+    love.graphics.rectangle('fill', -hw + w * 0.18, -h * 0.18,
+      w * 0.64, h * 0.36, h * 0.18)
+
+    -- Flared bell.
+    love.graphics.setColor(1.0, 0.84, 0.34, 1)
+    love.graphics.polygon('fill',
+      hw - w * 0.18, -h * 0.22,
+      hw + 2, -h * 0.50,
+      hw + 2, h * 0.50,
+      hw - w * 0.18, h * 0.22)
+
+    -- Three valves.
+    love.graphics.setColor(0.98, 0.82, 0.30, 1)
+    love.graphics.rectangle('fill', -w * 0.10, -h * 0.52, w * 0.08, h * 0.34, 1)
+    love.graphics.rectangle('fill', -w * 0.01, -h * 0.52, w * 0.08, h * 0.34, 1)
+    love.graphics.rectangle('fill', w * 0.08, -h * 0.52, w * 0.08, h * 0.34, 1)
+
+    love.graphics.setColor(0.30, 0.20, 0.05, 1)
+    love.graphics.setLineWidth(1.5)
+    love.graphics.rectangle('line', -hw + w * 0.18, -h * 0.18,
+      w * 0.64, h * 0.36, h * 0.18)
+    love.graphics.polygon('line',
+      hw - w * 0.18, -h * 0.22,
+      hw + 2, -h * 0.50,
+      hw + 2, h * 0.50,
+      hw - w * 0.18, h * 0.22)
+    love.graphics.pop()
+  end
+
+  local function drawTrumpet(o)
+    drawTrumpetAt(o.x, o.y, o.w, o.h, o.angle)
+  end
+
+  local function drawMiniTrumpet(x, y, scale, angle)
+    drawTrumpetAt(x, y, KINDS.trumpet.w * scale, KINDS.trumpet.h * scale, angle)
+  end
+
   local function drawPerformer(o)
     local x, y = o.x, o.y
     local outfit = o.outfit
@@ -1373,6 +1489,11 @@ return function ()
     love.graphics.setColor(outfit[1] * 0.75, outfit[2] * 0.75, outfit[3] * 0.75, 1)
     love.graphics.rectangle('fill', px - 9, y - 43, 18, 8, 2)
 
+    if o.trumpet and not o.held then
+      drawMiniTrumpet(px + TRUMPET.carryX, y + TRUMPET.carryY,
+        TRUMPET.carryScale, -0.08)
+    end
+
     if dizzy then
       love.graphics.setColor(1, 0.85, 0.3, 1)
       for i = 1, 3 do
@@ -1381,7 +1502,7 @@ return function ()
           px + math.cos(a) * 19, y - 42 + math.sin(a) * 4, 2.5)
       end
     elseif o.fatigueTime > 0 then
-      printCentered('TIRED', 14, x, y - 55, C.white)
+      printCentered('TIRED', 14, x, y - 55, C.blue)
     end
     if rotating then love.graphics.pop() end
   end
@@ -1443,6 +1564,8 @@ return function ()
       drawPlank(o)
     elseif o.kind == 'crate' or o.kind == 'bigcrate' then
       drawCrate(o)
+    elseif o.kind == 'trumpet' then
+      drawTrumpet(o)
     end
   end
 
@@ -1562,7 +1685,7 @@ return function ()
       love.graphics.setBlendMode('add')
       love.graphics.setColor(light[1], light[2], light[3], 0.20 * a)
       love.graphics.circle('fill', x, y, r)
-      love.graphics.setColor(1, 0.98, 0.85, 0.10 * a)
+      love.graphics.setColor(light[1], light[2], light[3], 0.12 * a)
       love.graphics.circle('fill', x, y, r * 0.6)
       love.graphics.setBlendMode('alpha')
       love.graphics.setColor(light[1], light[2], light[3], 0.95 * a)
@@ -1862,6 +1985,9 @@ return function ()
       love.graphics.line(-19, 9, -19, -3)
       love.graphics.line(-19, -3, -24, 3)
       love.graphics.line(-19, -3, -14, 3)
+    elseif r.kind == 'trumpet' then
+      drawMiniPerformer(-8, 8, 0.50, accent)
+      drawMiniTrumpet(12, -13, 0.58, -0.08)
     elseif r.kind == 'duo' then
       drawMiniPerformer(-12, 8, 0.46, accent)
       drawMiniPerformer(12, 8, 0.46, REQUEST.blackOutfit)
