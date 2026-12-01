@@ -182,6 +182,8 @@ return {
       trumpet = {
         art = 'props/trumpet-performer-%d',
         anchorX = 0.734,
+        -- Drawn at this fraction of the standing actor's size.
+        scale = 0.8,
       },
     },
     -- The strongman is a performer with one fixed look, so he has no outfit
@@ -204,6 +206,8 @@ return {
         trumpet = {
           art = 'props/trumpet-strongman',
           anchorX = 0.82,
+          -- The strongman keeps his full-size playing drawing.
+          scale = 1.0,
         },
       },
     },

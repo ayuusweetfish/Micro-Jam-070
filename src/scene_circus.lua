@@ -262,7 +262,7 @@ return function ()
   local PERFORMER_ART_SCALE = PERFORMER_ART_H
     / select(2, draw.get(string.format(PERFORMER_ART.poses.ord, 1)):getDimensions())
   local TRUMPET_ART = PERFORMER_ART.trumpet
-  local TRUMPET_ART_SCALE = PERFORMER_ART_H
+  local TRUMPET_ART_SCALE = PERFORMER_ART_H * TRUMPET_ART.scale
     / select(2, draw.get(string.format(TRUMPET_ART.art, 1)):getDimensions())
   -- The strongman has his own entity scale (the drawing and collider use it).
   local STRONGMAN_DRAW_SCALE = entityScale('strongman')
@@ -272,7 +272,7 @@ return function ()
   local STRONGMAN_ART_SCALE = STRONGMAN_ART_H / STRONGMAN_ORD_H
   local STRONGMAN_ART_W = STRONGMAN_ORD_W * STRONGMAN_ART_SCALE
   local STRONGMAN_TRUMPET = STRONGMAN_ART.trumpet
-  local STRONGMAN_TRUMPET_SCALE = STRONGMAN_ART_H
+  local STRONGMAN_TRUMPET_SCALE = STRONGMAN_ART_H * STRONGMAN_TRUMPET.scale
     / select(2, draw.get(STRONGMAN_TRUMPET.art):getDimensions())
 
   -- Fit the collapsed silhouettes now so the first exhausted performer does

@@ -58,7 +58,8 @@ default font lacks CJK.
   automatically picks it up and plays. Tired or dizzy performers cannot take it,
   and a performer who becomes tired or dizzy drops it; dragging a performer who
   already holds it keeps the trumpet. A trumpet-playing performer can satisfy a
-  wish's trumpet component.
+  wish's trumpet component. The regular performer's combined playing drawing is
+  drawn at 0.8× the standing actor's size; the strongman keeps full size.
 - **Performers** — scoring causes fatigue equal to 1.2× the current spotlight
   spawn interval (so fatigue shortens as the show speeds up). A closing speed
   of at least 720 px/s along the normal at a collision point causes 8 s of
