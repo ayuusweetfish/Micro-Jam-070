@@ -11,12 +11,11 @@ local STEP = 1 / 240
 local STAGE = CFG.stage
 local FLOOR_Y = CFG.floorY
 local PLAY = CFG.play
-local GRAVITY = CFG.gravity
-local KINDS = CFG.kinds
-local ART_SCALE = CFG.artScale or {}
+local PHYSICS = CFG.physics
+local GRAVITY = PHYSICS.gravity
+local SCALE = CFG.scale or {}
 local OUTFIT_COUNT = CFG.performer.outfits
 local C = CFG.colors
-local PHYSICS = CFG.physics
 local DRAG = CFG.drag
 local PERFORMER = CFG.performer
 local PERFORMER_ART = PERFORMER.art
@@ -61,10 +60,43 @@ local RESULT = {
 -- CIRCUS_SKIP_TUTORIAL to any non-empty value to jump straight into the show.
 local tutorialSeen = (os.getenv('CIRCUS_SKIP_TUTORIAL') or '') ~= ''
 
--- Visual-only scale, so tuning a drawing never moves its physics body.
-local function artScale(kind)
-  return ART_SCALE[kind] or 1
+-- Per-entity scale. A kind definition is copied with every length multiplied
+-- by its scale, so fixtures, joint anchors and offsets all grow together; the
+-- density is untouched, so mass follows the scaled collider area (s²).
+local function entityScale(kind)
+  return SCALE[kind] or 1
 end
+
+local function scaledKind(base, s)
+  if s == 1 then return base end
+  local def = {}
+  for key, value in pairs(base) do def[key] = value end
+  for _, key in ipairs({ 'r', 'w', 'h', 'pivotX', 'pivotY',
+      'anchorX', 'anchorY', 'centerX', 'centerY' }) do
+    if def[key] ~= nil then def[key] = def[key] * s end
+  end
+  if def.parts then
+    local parts = {}
+    for i = 1, #def.parts do
+      local part = def.parts[i]
+      parts[i] = {
+        x = part.x * s, y = part.y * s,
+        w = part.w * s, h = part.h * s, angle = part.angle,
+      }
+    end
+    def.parts = parts
+  end
+  return def
+end
+
+local KINDS = {}
+for kind, base in pairs(CFG.kinds) do
+  KINDS[kind] = scaledKind(base, entityScale(kind))
+end
+
+-- "Big-crate height" wishes follow that crate's configured scale.
+local HIGH_HEIGHT = REQUEST.highHeight * entityScale('bigcrate')
+local HIGHER_HEIGHT = REQUEST.higherHeight * entityScale('bigcrate')
 
 -- Exhausted performers are drawn lying or slumped, so the standing circle no
 -- longer matches the art. Build a collider from the drawing itself: carve the
@@ -173,8 +205,15 @@ local function randomRange(lo, hi)
   return lo + love.math.random() * (hi - lo)
 end
 
+local STRONGMAN_IMMUNE = PERFORMER.strongman.immuneToDizzy ~= false
+
+local function dizzyImmune(o)
+  return o.strongman and STRONGMAN_IMMUNE
+end
+
 local function isDizzy(o)
-  return o.held or o.awaitingLanding or o.dizzyTime > 0
+  if o.held then return true end
+  return not dizzyImmune(o) and (o.awaitingLanding or o.dizzyTime > 0)
 end
 
 local function isTired(o)
@@ -197,7 +236,8 @@ local function performerPose(o)
   if o.held then
     return o.dragPose == 2 and 'dragLower' or 'dragUpper'
   end
-  if o.awaitingLanding or o.dizzyTime > 0 then return 'dizzy' end
+  if not dizzyImmune(o)
+    and (o.awaitingLanding or o.dizzyTime > 0) then return 'dizzy' end
   if (o.performTime or 0) > 0 then return 'perform' end
   if (o.fatigueTime or 0) > 0 then
     return o.tiredPose == 2 and 'tired2' or 'tired1'
@@ -215,7 +255,7 @@ return function ()
   local COVER_SCALE = W / 1920
   local STAFF_W = STAGEHAND.art.width * ART_SX
   local STAFF_H = STAGEHAND.art.height * ART_SY
-  local PERFORMER_DRAW_SCALE = artScale('performer')
+  local PERFORMER_DRAW_SCALE = entityScale('performer')
   -- On-screen height of the drawn performer, used by the sprite scale and by
   -- the enlarged click area around the drawing.
   local PERFORMER_ART_H = PERFORMER_ART.height * PERFORMER_DRAW_SCALE
@@ -224,8 +264,9 @@ return function ()
   local TRUMPET_ART = PERFORMER_ART.trumpet
   local TRUMPET_ART_SCALE = PERFORMER_ART_H
     / select(2, draw.get(string.format(TRUMPET_ART.art, 1)):getDimensions())
-  -- The strongman is a performer, so the performer drawing scale applies too.
-  local STRONGMAN_ART_H = STRONGMAN_ART.height * PERFORMER_DRAW_SCALE
+  -- The strongman has his own entity scale (the drawing and collider use it).
+  local STRONGMAN_DRAW_SCALE = entityScale('strongman')
+  local STRONGMAN_ART_H = STRONGMAN_ART.height * STRONGMAN_DRAW_SCALE
   local STRONGMAN_ORD_W, STRONGMAN_ORD_H
     = draw.get(STRONGMAN_ART.poses.ord):getDimensions()
   local STRONGMAN_ART_SCALE = STRONGMAN_ART_H / STRONGMAN_ORD_H
@@ -570,7 +611,8 @@ return function ()
       dragging.joint:destroy()
       if o.kind == 'performer' then
         o.body:setFixedRotation(false)
-        o.awaitingLanding = not touchingStage(o)
+        -- A heavy strongman is not dazed by being set down in the air.
+        o.awaitingLanding = not dizzyImmune(o) and not touchingStage(o)
       end
       if dragging.angularDamping then o.body:setAngularDamping(dragging.angularDamping) end
     end
@@ -695,9 +737,12 @@ return function ()
     t.held = false
 
     local dir = p.x < W / 2 and 1 or -1
-    local tx = clamp(p.x + dir * TRUMPET.dropOffset,
+    -- Offsets follow the performer's body scale, so the instrument lands beside
+    -- a scaled-up performer rather than inside them.
+    local pScale = p.strongman and STRONGMAN_DRAW_SCALE or PERFORMER_DRAW_SCALE
+    local tx = clamp(p.x + dir * TRUMPET.dropOffset * pScale,
       PLAY.x1 + t.w / 2 + 2, PLAY.x2 - t.w / 2 - 2)
-    t.body:setPosition(tx, p.y + TRUMPET.dropYOffset)
+    t.body:setPosition(tx, p.y + TRUMPET.dropYOffset * pScale)
     t.body:setAngle(0)
     t.body:setLinearVelocity(0, 0)
     t.body:setAngularVelocity(0)
@@ -1285,11 +1330,11 @@ return function ()
         stats.stack3Colors[color] = true
         if trumpet then stats.stack3TrumpetColors[color] = true end
       end
-      if height >= REQUEST.highHeight then
+      if height >= HIGH_HEIGHT then
         stats.highColors[color] = true
         if trumpet then stats.highTrumpetColors[color] = true end
       end
-      if height >= REQUEST.higherHeight then
+      if height >= HIGHER_HEIGHT then
         stats.higherColors[color] = true
         if trumpet then stats.higherTrumpetColors[color] = true end
       end
@@ -1527,6 +1572,7 @@ return function ()
   -- Box2D world and contacts
 
   local function dizzyPerformer(o)
+    if dizzyImmune(o) then return end
     if o.dizzyTime == 0 then
       print('[circus] performer knocked dizzy')
     end
@@ -1566,7 +1612,7 @@ return function ()
     if performerB then dizzyPerformer(b) end
   end
 
-  love.physics.setMeter(64)
+  love.physics.setMeter(PHYSICS.meter)
   world = love.physics.newWorld(0, GRAVITY, true)
   world:setCallbacks(nil, nil, preSolve)
 
@@ -2118,9 +2164,8 @@ return function ()
 
   local function drawMiniTrumpet(x, y, scale, angle)
     local def = KINDS.trumpet
-    local s = scale * artScale('trumpet')
     love.graphics.setColor(1, 1, 1, 1)
-    draw.img(def.art, x, y, def.w * s, def.h * s, 0.5, 0.5, angle or 0)
+    draw.img(def.art, x, y, def.w * scale, def.h * scale, 0.5, 0.5, angle or 0)
   end
 
   local function drawPerformer(o)
@@ -2163,7 +2208,10 @@ return function ()
     love.graphics.setColor(1, 1, 1, 1)
     draw.img(art, 0, 0, w, h, ax, ay, 0)
     if o.trumpet and not joint then
-      drawMiniTrumpet(TRUMPET.carryX, -footY + TRUMPET.carryY,
+      local bodyScale = o.strongman and STRONGMAN_DRAW_SCALE
+        or PERFORMER_DRAW_SCALE
+      drawMiniTrumpet(TRUMPET.carryX * bodyScale,
+        -footY + TRUMPET.carryY * bodyScale,
         TRUMPET.carryScale, -0.08)
     end
     love.graphics.pop()
@@ -2178,12 +2226,11 @@ return function ()
 
   local function drawProp(o, tint)
     local def = KINDS[o.kind]
-    local s = artScale(o.kind)
     local w, h
     if def.shape == 'circle' then
-      w, h = o.r * 2 * s, o.r * 2 * s
+      w, h = o.r * 2, o.r * 2
     else
-      w, h = o.w * s, o.h * s
+      w, h = o.w, o.h
     end
     if tint then
       love.graphics.setColor(tint[1], tint[2], tint[3], 1)
@@ -2324,11 +2371,10 @@ return function ()
       end
     else
       local def = KINDS[preview.kind]
-      local s = artScale(preview.kind)
       if def.shape == 'circle' then
-        pw, ph = preview.r * 2 * s, preview.r * 2 * s
+        pw, ph = preview.r * 2, preview.r * 2
       else
-        pw, ph = preview.w * s, preview.h * s
+        pw, ph = preview.w, preview.h
       end
     end
     -- Fit larger props inside the bubble without shrinking small ones.
@@ -2502,7 +2548,8 @@ return function ()
     love.graphics.push()
     love.graphics.translate(x, y)
     love.graphics.scale(scale)
-    drawPerformer({ x = 0, y = 0, r = 24, outfitIndex = outfitIndex or 1,
+    drawPerformer({ x = 0, y = 0, r = KINDS.performer.r,
+      outfitIndex = outfitIndex or 1,
       lean = 0, angle = 0, seed = 0, fatigueTime = 0, dizzyTime = 0,
       held = false })
     love.graphics.pop()
@@ -2684,25 +2731,12 @@ return function ()
       if o.fixtures[i]:testPoint(x, y) then return true end
     end
     local artH = o.strongman and STRONGMAN_ART_H or PERFORMER_ART_H
+    -- The collider radius already carries the entity scale, so the art-wide
+    -- margin must not apply that factor a second time.
     local halfW = o.strongman and math.max(o.r * 1.15, STRONGMAN_ART_W / 2)
-      or o.r * 1.15 * PERFORMER_DRAW_SCALE
+      or o.r * 1.15
     return x >= o.x - halfW and x <= o.x + halfW
       and y >= o.y + o.r - artH and y <= o.y + o.r
-  end
-
-  -- The art can be drawn larger than the collider, so accept clicks on the
-  -- visible overhang too. Compound props are covered by the fixture test, so
-  -- this only has to add the scaled-up outline.
-  local function artHit(o, x, y)
-    local s = artScale(o.kind)
-    if s == 1 then return false end
-    local def = KINDS[o.kind]
-    if def.shape == 'circle' then
-      local dx, dy = x - o.x, y - o.y
-      return dx * dx + dy * dy <= (o.r * s) ^ 2
-    end
-    local lx, ly = o.body:getLocalPoint(x, y)
-    return math.abs(lx) <= o.w * s / 2 and math.abs(ly) <= o.h * s / 2
   end
 
   s.press = function (x, y)
@@ -2759,7 +2793,6 @@ return function ()
           local lx, ly = o.body:getLocalPoint(x, y)
           hit = math.abs(lx) <= o.w / 2 and math.abs(ly) <= o.h / 2
         end
-        if not hit then hit = artHit(o, x, y) end
         if hit then
           print('[circus] grab ' .. o.kind)
           beginDrag(o, x, y)

@@ -9,7 +9,6 @@ return {
   stage = { x = 32, y = 86, w = 1216, h = 614 },
   floorY = FLOOR_Y,
   play = { x1 = 190, y1 = 170, x2 = 1090, y2 = 640 },
-  gravity = 9.81 * 64,
 
   -- Backgrounds ------------------------------------------------------------
   -- The 1920x1080 art is stretched vertically (top-anchored) so the tent floor
@@ -44,6 +43,12 @@ return {
 
   -- Physics ----------------------------------------------------------------
   physics = {
+    -- Box2D works in metres; this many screen pixels make one metre.
+    meter = 64,
+    -- World gravity in px/s². Earth-like gravity at 64 px/m is 9.81 * 64.
+    -- Raise it for heavier, snappier falls or lower it for floatier props;
+    -- the Box2D world and the rider force limits follow this value.
+    gravity = 9.81 * 64 * 1.5,
     velocityIterations = 12,
     positionIterations = 8,
     wall = { thickness = 40, inset = 20, friction = 1, restitution = 0.1 },
@@ -115,18 +120,26 @@ return {
       limit = math.rad(30) },
   },
 
-  -- Per-object drawing scale -------------------------------------------------
-  -- Multiplies each sprite when it is drawn; the physics body is unchanged.
-  -- 1.00 draws at the object's normal size, 1.10 draws it ten percent larger.
-  -- This applies wherever the object is drawn (stage, stagehand preview and
-  -- audience wish icons).
-  artScale = {
-    performer = 1.10,
+  -- Per-entity scale --------------------------------------------------------
+  -- One factor per physical object. It scales the drawing, every collider
+  -- shape and the body mass together: lengths (radius, box, compound parts,
+  -- joint anchors) multiply by s, the drawing is drawn at the same s, and
+  -- because density is unchanged the mass follows the collider area (s²).
+  -- This applies wherever the object appears: on stage, in a stagehand's
+  -- bubble and in an audience wish icon. 1.00 is the authored size; the 1.10
+  -- actor default keeps their previous 10% enlargement, now physical as well.
+  scale = {
+    performer = 1.30,
+    strongman = 1.30,
     crate = 1.00,
     bigcrate = 1.00,
     ball = 1.00,
     plank = 1.00,
     trumpet = 1.00,
+    bench = 1.00,
+    ladder = 1.00,
+    seesawbase = 1.00,
+    seesawplank = 1.00,
   },
 
   -- Drag -------------------------------------------------------------------
@@ -149,9 +162,9 @@ return {
     dizzyImpactSpeed = 720,
     -- Poses share one scale so the drawings keep their relative sizes.
     art = {
-      -- Base on-screen height of the standing drawing, before artScale. Deriving
-      -- the scale from the image keeps the actor the same size when the artwork
-      -- is replaced.
+      -- Base on-screen height of the standing drawing, before entity scale.
+      -- Deriving the scale from the image keeps the actor the same size when
+      -- the artwork is replaced.
       height = 72,
       performTime = 1.2,
       -- The outfit index fills in the first %d placeholder.
@@ -174,6 +187,9 @@ return {
     -- The strongman is a performer with one fixed look, so he has no outfit
     -- color. His poses share a single scale derived from the standing art.
     strongman = {
+      -- The big guy is too heavy to stun: impacts, topples and being set down
+      -- never make him dizzy (fatigue after performing still applies).
+      immuneToDizzy = true,
       art = {
         height = 111,
         poses = {
@@ -418,6 +434,7 @@ return {
     },
     colorChance = 0.25,
     trumpetChance = 0.125,
+    -- Both heights are in big-crate units and follow scale.bigcrate.
     highHeight = BIG_CRATE_H,
     higherHeight = BIG_CRATE_H * 2,
     delayStart = 15,
@@ -457,6 +474,8 @@ return {
     blue = { 0.40, 0.70, 1.00 },
   },
   -- Opening arrangement ----------------------------------------------------
+  -- Positions are independent of the scale table above: they are authored
+  -- values, so retune them when a scaled opening prop should sit elsewhere.
   -- The seesaw is a composite: the base anchors the joint and the plank is
   -- dragged separately. Its x is all the special spawner needs.
   openingProps = {

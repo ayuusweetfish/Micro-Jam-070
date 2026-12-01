@@ -14,11 +14,16 @@ default font lacks CJK.
   stagehand enters after a one-second beat; drag the lone performer in from the
   bubble, then release them in the low spotlight. Impacts never make a performer
   dizzy during it. Restarts in the same session skip it.
-- **Stage** — Box2D uses meter 64 and gravity `9.81*64`. Walls span
+- **Stage** — Box2D uses the config's `physics.meter` (64 px) and
+  `physics.gravity` (`9.81*64`). Walls span
   `x=190..1090` and `y=170..606`, and all admitted objects stay on stage.
   Dynamic bodies stay awake so props respond when their support moves.
   The opening setup includes four crates, one double-size crate, two planks,
   one trumpet, a bench, an A-frame ladder, a seesaw, and a strongman.
+- **Scale** — every physical kind has one `scale` entry in the config. It
+  multiplies the drawing, collider shapes, compound parts and joint offsets
+  together; density is unchanged, so body mass follows the collider area
+  (scale squared). It applies on stage, in stagehand bubbles and in wish icons.
 - **Drag** — a force-limited MouseJoint pulls at the original grab point. Held
   props keep their collisions and retain their physical velocity on release.
   Angular damping reduces spin on held rectangular props. Held performers keep
@@ -57,9 +62,11 @@ default font lacks CJK.
   art set (`props/strongman-*` plus `props/trumpet-strongman`): standing,
   dragged, performing, tired/dizzy, and playing the trumpet. He has no outfit
   color, so he never satisfies a color wish by himself, but he counts for every
-  other performer wish. Riders on a strongman sit on the top of his drawing
-  instead of inside his collider. One strongman starts on the opening stage and
-  stagehands can offer another.
+  other performer wish. He is too heavy to knock dizzy: impacts, topples and
+  being set down leave him standing (`immuneToDizzy` in the config), though
+  fatigue after performing still applies. Riders on a strongman sit on the top
+  of his drawing instead of inside his collider. One strongman starts on the
+  opening stage and stagehands can offer another.
 - **Scoring and eggs** — at spotlight resolution, a ready performer scores
   when released. High spots, riding, and playing the trumpet each multiply the
   score by two. A tired or dizzy performer in the light adds one egg. Eggs
