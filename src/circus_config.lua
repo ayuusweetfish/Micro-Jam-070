@@ -150,7 +150,9 @@ return {
     angularDamping = 2,
     jointFrequency = 32,
     jointDamping = 1,
-    maxForce = 16000,
+    -- Mouse-joint force cap in newtons, shared by every body. It does not
+    -- scale with mass, so heavy props accelerate less than light ones.
+    maxForce = 7200,
   },
 
   -- Pointer ----------------------------------------------------------------
@@ -260,6 +262,16 @@ return {
       gap = 3,
       jointFrequency = 0.25,
       rideMaxForceGravity = 3,
+      -- A rider that leaves a support cannot re-mount immediately. This also
+      -- stops a heavy rider and a light support from pumping energy by
+      -- repeatedly mounting and breaking apart.
+      remountDelay = 0.6,
+      -- How far the seat may drift from the rider, in rider radii, before the
+      -- ride breaks. A little slack lets the joint catch a falling rider.
+      slipFactor = 1.5,
+      -- Ignore the balance speed limit this long after mounting, so the
+      -- initial joint correction does not immediately topple the rider.
+      settleTime = 0.3,
       -- A performer dropped near the top of a ladder sticks to it, the same
       -- way one dropped on a ball starts riding. Reach is in performer radii
       -- horizontally and in ladder heights vertically.

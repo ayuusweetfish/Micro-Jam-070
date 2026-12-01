@@ -16,9 +16,10 @@ simulation runs at a fixed **240 Hz**.
   Don't push unless asked.
 - Author and committer name your model, not the machine user. Leave `git config`
   alone; set both per commit:
-  `git -c user.name='DeepSeek-V4.1-Flash' -c user.email='deepseek-v4.1-flash@ayu.localhost' commit -m '…'`
-  Use your own model name for `<Name>`, and a lower-cased `<name>@ayu.localhost`
-  address. Pass the same flags to `--amend`, which re-reads the committer.
+  `git -c user.name='<Model-Name>' -c user.email='<model-name>@<user>.localhost' commit -m '…'`
+  Use your own model name for `<Model-Name>` and `<model-name>`, and your local
+  Git user, lower-cased, for `<user>` (`git config user.name`); never copy another
+  machine's. Pass the same flags to `--amend`, which re-reads the committer.
 
 ## Circus prototype
 
@@ -140,6 +141,10 @@ default font lacks CJK.
   sway. A horizontal speed above 200 px/s topples the rider and causes
   dizziness. A rider on the strongman snaps to the top of his drawing rather
   than his collision circle, and a rider released over his back sticks there.
+  A newly mounted rider settles briefly before the balance speed limit
+  applies, and after leaving a support there is a short mount cooldown, so a
+  heavy rider and a light support cannot pump energy by repeatedly mounting
+  and breaking apart.
 - **Stagehands** — offer props in bubbles for 30 s, including a double-size
   crate, a bench, and the strongman. A prop becomes collidable as soon as its
   full shape fits on stage without overlapping another body. Releasing a preview early returns it to
@@ -147,8 +152,8 @@ default font lacks CJK.
 
 ## Run / build / test
 
-- Run `love .`; on Windows use `./run.bat` (expects LOVE under `misc/love/` — see
-  `misc/love/download.sh`).
+- Run `love .`; on Windows run `.\misc\love\love-11.5-win64\love.exe .` (it
+  expects LOVE under `misc/love/` — see `misc/love/download.sh`).
 - Package: `JS_RUN="node" LOVE_FILE=<persistent-path>/game.love bash misc/build.sh`.
   Use `bash` (the script has no shebang/exec bit); `JS_RUN` defaults to `deno run`,
   so set `node` if deno is unavailable. Add `nomin` to skip minification. Test

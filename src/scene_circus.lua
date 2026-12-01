@@ -537,6 +537,7 @@ return function ()
     p.knockedOff = nil
     p.riding.rider = nil
     p.riding = nil
+    p.mountCooldown = PERFORMER.mount.remountDelay
   end
 
   local function newObject(kind, x, y, outfitIndex)
@@ -566,6 +567,8 @@ return function ()
       o.dizzyTime = 0
       o.performTime = 0
       o.performCount = 0
+      o.mountCooldown = 0
+      o.mountGrace = 0
       o.tiredPose = 1
       o.dragPose = 1
       o.lean = 0
@@ -617,7 +620,8 @@ return function ()
     local joint = love.physics.newMouseJoint(body, x, y)
     joint:setFrequency(DRAG.jointFrequency)
     joint:setDampingRatio(DRAG.jointDamping)
-    joint:setMaxForce(body:getMass() * DRAG.maxForce)
+    -- A fixed force budget: heavy bodies accelerate less and feel heavier.
+    joint:setMaxForce(DRAG.maxForce)
     dragging.joint = joint
     dragging.x, dragging.y = x, y
   end
@@ -1594,6 +1598,8 @@ return function ()
         o.fatigueTime = math.max(0, o.fatigueTime - dt)
         o.dizzyTime = math.max(0, o.dizzyTime - dt)
         o.performTime = math.max(0, o.performTime - dt)
+        o.mountCooldown = math.max(0, o.mountCooldown - dt)
+        o.mountGrace = math.max(0, o.mountGrace - dt)
         -- Dizziness drops the trumpet at once. Scoring sets fatigue but keeps
         -- the instrument through the perform animation (so the playing pose
         -- shows it); it falls aside only when the performer slumps.
@@ -1746,7 +1752,7 @@ return function ()
       -- The ladder is part of the set, so there is no support to steer; just
       -- keep the rider seated and let a fast sideways landing topple them.
       local vx = p.body:getLinearVelocity()
-      if math.abs(vx) > PERFORMER.balance.speedLimit then
+      if p.mountGrace <= 0 and math.abs(vx) > PERFORMER.balance.speedLimit then
         topple(p, vx)
         return
       end
@@ -1756,7 +1762,7 @@ return function ()
     end
     local fastest = balanceSpeed(p)
     local bal = PERFORMER.balance
-    if math.abs(fastest) > bal.speedLimit then
+    if p.mountGrace <= 0 and math.abs(fastest) > bal.speedLimit then
       topple(p, fastest)
       return
     end
@@ -1776,6 +1782,7 @@ return function ()
     p.awaitingLanding = false
     p.riding = b
     b.rider = p
+    p.mountGrace = PERFORMER.mount.settleTime
     if snap then
       -- The strongman's drawing is much taller than his collider, so snap the
       -- rider onto the top instead of leaving it buried in the big body.
@@ -1809,6 +1816,7 @@ return function ()
           -- performer can neither climb nor be used as a platform.
           if p.kind == 'performer' and not p.held and p.dizzyTime == 0
             and not isTiredForMount(p) and p.riding == nil
+            and p.mountCooldown == 0
             and canMount(p, b) then
             mountRider(p, b, b.strongman == true)
             if b.kind == 'ladder' then
@@ -1878,10 +1886,12 @@ return function ()
         local vx = balanceSpeed(p)
         local seatX, seatY = rideSeat(p)
         local slip = b.kind == 'ladder'
-          and p.r * PERFORMER.mount.ladderSlip or p.r
+          and p.r * PERFORMER.mount.ladderSlip
+          or p.r * PERFORMER.mount.slipFactor
         if p.knockedOff then
           breakRide(p)
-        elseif math.abs(vx) > PERFORMER.balance.speedLimit then
+        elseif p.mountGrace <= 0
+          and math.abs(vx) > PERFORMER.balance.speedLimit then
           topple(p, vx)
         elseif distance(p.x, p.y, seatX, seatY) > slip then
           breakRide(p)
@@ -2912,7 +2922,8 @@ return function ()
       -- A rider dropped over the strongman's back snaps to the top of his
       -- drawing; the collider can otherwise leave them stuck behind him.
       if not offer and o.kind == 'performer'
-        and not (o.riding or o.held or o.dizzyTime > 0 or isTiredForMount(o)) then
+        and not (o.riding or o.held or o.dizzyTime > 0 or isTiredForMount(o))
+        and o.mountCooldown == 0 then
         for i = 1, #objects do
           local b = objects[i]
           if b ~= o and b.strongman and not b.held and b.rider == nil
