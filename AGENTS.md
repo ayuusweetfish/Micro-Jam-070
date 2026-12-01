@@ -125,7 +125,10 @@ default font lacks CJK.
   performer support is braked toward the surface below it and gets a small
   sway. A horizontal speed above 200 px/s topples the rider and causes
   dizziness. A rider on the strongman stands on the top of his drawing rather
-  than his collision circle.
+  than his collision circle. A newly mounted rider settles briefly before the
+  balance speed limit applies, and after leaving a support there is a short
+  mount cooldown, so a heavy rider and a light support cannot pump energy by
+  repeatedly mounting and breaking apart.
 - **Stagehands** — offer props in bubbles for 30 s, including a double-size
   crate, a bench, and the strongman. A prop becomes collidable as soon as its
   full shape fits on stage without overlapping another body. Releasing a preview early returns it to

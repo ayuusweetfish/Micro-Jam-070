@@ -502,6 +502,7 @@ return function ()
     p.knockedOff = nil
     p.riding.rider = nil
     p.riding = nil
+    p.mountCooldown = PERFORMER.mount.remountDelay
   end
 
   local function newObject(kind, x, y, outfitIndex)
@@ -530,6 +531,8 @@ return function ()
       o.fatigueTime = 0
       o.dizzyTime = 0
       o.performTime = 0
+      o.mountCooldown = 0
+      o.mountGrace = 0
       o.tiredPose = 1
       o.dragPose = 1
       o.lean = 0
@@ -1536,6 +1539,8 @@ return function ()
         o.fatigueTime = math.max(0, o.fatigueTime - dt)
         o.dizzyTime = math.max(0, o.dizzyTime - dt)
         o.performTime = math.max(0, o.performTime - dt)
+        o.mountCooldown = math.max(0, o.mountCooldown - dt)
+        o.mountGrace = math.max(0, o.mountGrace - dt)
         -- Only fatigue or real dizziness makes the performer drop the
         -- trumpet; being carried or still landing keeps it.
         if o.trumpet and (o.fatigueTime > 0 or o.dizzyTime > 0) then
@@ -1686,7 +1691,7 @@ return function ()
       -- The ladder is part of the set, so there is no support to steer; just
       -- keep the rider seated and let a fast sideways landing topple them.
       local vx = p.body:getLinearVelocity()
-      if math.abs(vx) > PERFORMER.balance.speedLimit then
+      if p.mountGrace <= 0 and math.abs(vx) > PERFORMER.balance.speedLimit then
         topple(p, vx)
         return
       end
@@ -1696,7 +1701,7 @@ return function ()
     end
     local fastest = balanceSpeed(p)
     local bal = PERFORMER.balance
-    if math.abs(fastest) > bal.speedLimit then
+    if p.mountGrace <= 0 and math.abs(fastest) > bal.speedLimit then
       topple(p, fastest)
       return
     end
@@ -1726,10 +1731,12 @@ return function ()
           -- performer can neither climb nor be used as a platform.
           if p.kind == 'performer' and not p.held and p.dizzyTime == 0
             and not isTiredForMount(p) and p.riding == nil
+            and p.mountCooldown == 0
             and canMount(p, b) then
             p.awaitingLanding = false
             p.riding = b
             b.rider = p
+            p.mountGrace = PERFORMER.mount.settleTime
             p.rideJoint = love.physics.newMotorJoint(b.body, p.body,
               PERFORMER.mount.jointFrequency, true)
             p.rideJoint:setMaxForce(p.body:getMass() * GRAVITY
@@ -1801,10 +1808,12 @@ return function ()
         local vx = balanceSpeed(p)
         local seatX, seatY = rideSeat(p)
         local slip = b.kind == 'ladder'
-          and p.r * PERFORMER.mount.ladderSlip or p.r
+          and p.r * PERFORMER.mount.ladderSlip
+          or p.r * PERFORMER.mount.slipFactor
         if p.knockedOff then
           breakRide(p)
-        elseif math.abs(vx) > PERFORMER.balance.speedLimit then
+        elseif p.mountGrace <= 0
+          and math.abs(vx) > PERFORMER.balance.speedLimit then
           topple(p, vx)
         elseif distance(p.x, p.y, seatX, seatY) > slip then
           breakRide(p)
