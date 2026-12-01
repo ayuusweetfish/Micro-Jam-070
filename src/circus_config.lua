@@ -227,6 +227,14 @@ return {
       ladderReachY = 0.22,
       ladderSlip = 1.5,
     },
+    -- A tired performer collapses, so the standing circle no longer matches
+    -- the drawing. Each exhausted drawing gets its own collider, fitted to the
+    -- opaque silhouette as a few horizontal bands (see scene_circus). Several
+    -- tired drawings therefore mean several colliders.
+    tiredCollider = {
+      bands = 4,
+      alphaThreshold = 0.05,
+    },
   },
 
   score = {
@@ -367,16 +375,26 @@ return {
     filterConeAlpha = 0.06,
     filterCircleAlpha = 0.10,
     hint = {
-      rx = 100, ry = 38,
-      spin = 2.6, drift = 0.8,
-      scale = 1.35,
-      join = 3.0, merge = 0.5,
-      spread = { angle = 0.04, tilt = 0.04, spin = 0.015, drift = 0.06,
-        track = 0.04, skew = 0.06, scale = 0.02 },
+      -- Damped Lissajous follow-spot hints: each light sweeps a harmonic path
+      -- while the envelope contracts the whole pattern onto the spot. The
+      -- light pool blooms from a small point to the final radius, with a
+      -- decaying focus-hunt wobble.
+      ax = 100, ay = 40,
+      fx = 1.2, frequencyStep = 0.25,
+      -- Keep most of the sweep late in the warning, then settle smoothly
+      -- over the final fraction. Larger swayLate = more late movement.
+      swayLate = 0.35, swaySettle = 0.25,
+      growStart = 0.25,
+      breath = 0.10, breathCycles = 1.8,
+      join = 3.0,
+      spread = { theta = 0.18, frequency = 0.08, axis = 0.08,
+        breath = 0.25, breathFrequency = 0.15 },
       fourth = {
         speed = 1.3,
-        spread = { angle = 0.2, tilt = 0.2, spin = 0.15, drift = 0.5,
-          track = 0.25, skew = 0.45, scale = 0.2 },
+        ratio = 2.5,
+        axisScale = 1.25,
+        spread = { theta = 0.5, frequency = 0.15, axis = 0.25,
+          breath = 0.4, breathFrequency = 0.3 },
       },
     },
   },

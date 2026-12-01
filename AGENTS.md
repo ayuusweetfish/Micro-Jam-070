@@ -21,8 +21,9 @@ default font lacks CJK.
   one trumpet, a bench, an A-frame ladder, a seesaw, and a strongman.
 - **Drag** — a force-limited MouseJoint pulls at the original grab point. Held
   props keep their collisions and retain their physical velocity on release.
-  Angular damping reduces spin on held rectangular props. Held performers use
-  a small visual lean and self-right after release.
+  Angular damping reduces spin on held rectangular props. Held performers keep
+  a fixed physical rotation while dragged, use a small visual lean, and
+  self-right after release.
 - **Props** — the bench uses the stool art with a seat-and-two-legs compound
   collider. The A-frame ladder collides as two angled leg bars plus a top
   platform and can be dragged anywhere by its outline; a performer dropped near
@@ -42,16 +43,22 @@ default font lacks CJK.
   of at least 720 px/s along the normal at a collision point causes 8 s of
   dizziness. Picking up a performer also makes them dizzy until they are
   released and touch the floor or another object. Fatigue and timed dizziness
-  recover independently of this. The TIRED label is currently blue. Each of
-  the four outfits has a complete sprite set (`props/performer-N-*`, plus the
-  matching `props/trumpet-performer-N`); drawing selects the set by
-  `outfitIndex` and does not tint it. The strongman is a performer with a
-  wider, heavier circle (r=35 instead of 24) and his own art set
-  (`props/strongman-*` plus `props/trumpet-strongman`): standing, dragged,
-  performing, tired/dizzy, and playing the trumpet. He has no outfit color, so
-  he never satisfies a color wish by himself, but he counts for every other
-  performer wish. Riders on a strongman sit on the top of his drawing instead
-  of inside his collider. One strongman starts on the opening stage and
+  recover independently of this. The TIRED label is currently blue. Once the
+  perform animation ends, a tired performer cannot ride or be ridden: fatigue
+  breaks any stack it is part of, and its collider switches from the standing
+  circle to a silhouette fitted to the collapsed tired drawing (tired-1 and
+  tired-2 get separate colliders; the strongman's tied art is shared by his
+  tired and dizzy poses). The sprite follows the body's physics rotation, and
+  performers keep self-righting while tired. Each of the four outfits has a
+  complete sprite set
+  (`props/performer-N-*`, plus the matching `props/trumpet-performer-N`);
+  drawing selects the set by `outfitIndex` and does not tint it. The strongman
+  is a performer with a wider, heavier circle (r=35 instead of 24) and his own
+  art set (`props/strongman-*` plus `props/trumpet-strongman`): standing,
+  dragged, performing, tired/dizzy, and playing the trumpet. He has no outfit
+  color, so he never satisfies a color wish by himself, but he counts for every
+  other performer wish. Riders on a strongman sit on the top of his drawing
+  instead of inside his collider. One strongman starts on the opening stage and
   stagehands can offer another.
 - **Scoring and eggs** — at spotlight resolution, a ready performer scores
   when released. High spots, riding, and playing the trumpet each multiply the
@@ -66,9 +73,11 @@ default font lacks CJK.
   doubles over 120 s, so multiple spotlights are warning at once later in the
   show. Live spot centers stay at least a quarter of the stage width apart.
   Normal radius is 106 and high radius is 80. The show stays on the dark
-  backdrop; warning hints reveal a dim patch of the bright tent art inside pale
-  yellow circles, growing brighter as the countdown runs out, and a lit spot
-  reveals the bright art at full opacity.
+  backdrop; warning hints are damped Lissajous sweeps, one per pale pool: a
+  pool starts small and far out, hunts around the spot with a contracting
+  harmonic path, keeps most of that swing late, and settles into the spot's
+  center and radius over the final quarter of the warning. A lit spot reveals
+  the bright art at full opacity.
 - **Audience wishes** — the first wish arrives 15 s after the show starts and
   the interval shrinks to 10 s over 120 s. Wishes appear in one of five
   thought-bubble slots on the apron below the stage. The weighted pool is a
@@ -87,10 +96,12 @@ default font lacks CJK.
   egg grows for one second, then the egg flies out of the bubble, and the slot
   refills two seconds after the launch.
 - **Balancing** — balls roll and bounce. A performer can stand on a ball,
-  another performer, or the ladder's top platform. A ball or performer support
-  is braked toward the surface below it and gets a small sway. A horizontal
-  speed above 200 px/s topples the rider and causes dizziness. A rider on the
-  strongman stands on the top of his drawing rather than his collision circle.
+  another performer, or the ladder's top platform; once a performer's perform
+  animation ends, being tired stops them riding or being ridden. A ball or
+  performer support is braked toward the surface below it and gets a small
+  sway. A horizontal speed above 200 px/s topples the rider and causes
+  dizziness. A rider on the strongman stands on the top of his drawing rather
+  than his collision circle.
 - **Stagehands** — offer props in bubbles for 30 s, including a double-size
   crate, a bench, and the strongman. A prop becomes collidable as soon as its
   full shape fits on stage without overlapping another body. Releasing a preview early returns it to

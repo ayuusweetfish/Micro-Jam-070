@@ -126,6 +126,9 @@ local draw_ = {
   set_smooth_sampling = set_smooth_sampling,
 
   get = function (name) return imgs[name] end,
+  -- The ImageData every image was loaded from, kept for silhouette queries
+  -- and other pixel-level inspection.
+  data = function (name) return img_data[name] end,
   img = img,
   shadow = shadow,
   enclose = enclose,

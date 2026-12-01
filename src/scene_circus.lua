@@ -20,6 +20,7 @@ local PHYSICS = CFG.physics
 local DRAG = CFG.drag
 local PERFORMER = CFG.performer
 local PERFORMER_ART = PERFORMER.art
+local STRONGMAN_ART = PERFORMER.strongman.art
 local STAGEHAND = CFG.stagehand
 local TUTORIAL = CFG.tutorial
 local SPOT = CFG.spotlight
@@ -30,6 +31,7 @@ local EGG_MAX = EGG.max
 local BG = CFG.background
 local COVER = BG.cover
 local TRUMPET = CFG.trumpet
+local TAU = math.pi * 2
 
 -- UI art layout ------------------------------------------------------------
 local SCOREBOARD = {
@@ -62,6 +64,83 @@ local tutorialSeen = (os.getenv('CIRCUS_SKIP_TUTORIAL') or '') ~= ''
 -- Visual-only scale, so tuning a drawing never moves its physics body.
 local function artScale(kind)
   return ART_SCALE[kind] or 1
+end
+
+-- Exhausted performers are drawn lying or slumped, so the standing circle no
+-- longer matches the art. Build a collider from the drawing itself: carve the
+-- opaque silhouette into a few horizontal bands and cache the parts in sprite
+-- pixels relative to the drawing's bottom centre. The scene scales them to the
+-- body whenever the pose changes.
+local poseColliderCache = {}
+local function poseColliderParts(art)
+  local cached = poseColliderCache[art]
+  if cached then return cached end
+  local settings = PERFORMER.tiredCollider
+  local data = draw.data(art)
+  local w, h = data:getWidth(), data:getHeight()
+  local rowMinX, rowMaxX = {}, {}
+  local minY, maxY
+  for y = 0, h - 1 do
+    local minX, maxX
+    for x = 0, w - 1 do
+      local _, _, _, a = data:getPixel(x, y)
+      if a > settings.alphaThreshold then
+        if minX == nil or x < minX then minX = x end
+        if maxX == nil or x > maxX then maxX = x end
+      end
+    end
+    if minX then
+      rowMinX[y], rowMaxX[y] = minX, maxX
+      if minY == nil then minY = y end
+      maxY = y
+    end
+  end
+  local parts = {}
+  if minY then
+    local span = maxY - minY + 1
+    for b = 0, settings.bands - 1 do
+      local y0 = minY + math.floor(span * b / settings.bands)
+      local y1 = minY + math.floor(span * (b + 1) / settings.bands) - 1
+      local minX, maxX
+      for y = y0, y1 do
+        if rowMinX[y] then
+          if minX == nil or rowMinX[y] < minX then minX = rowMinX[y] end
+          if maxX == nil or rowMaxX[y] > maxX then maxX = rowMaxX[y] end
+        end
+      end
+      if minX then
+        local left, right = minX, maxX + 1
+        local top, bottom = y0, y1 + 1
+        parts[#parts + 1] = {
+          x = (left + right) / 2 - w / 2,
+          y = (top + bottom) / 2 - h,
+          w = right - left,
+          h = bottom - top,
+        }
+      end
+    end
+  end
+  poseColliderCache[art] = parts
+  return parts
+end
+
+-- Every drawing that shows a collapsed performer gets its own fitted collider.
+-- The strongman's dizzy drawing is the same tied-up art, so that pose shares
+-- the tired collider too.
+local COLLAPSED_ART = {}
+for outfit = 1, OUTFIT_COUNT do
+  COLLAPSED_ART[string.format(PERFORMER_ART.poses.tired1, outfit)] = true
+  COLLAPSED_ART[string.format(PERFORMER_ART.poses.tired2, outfit)] = true
+end
+COLLAPSED_ART[STRONGMAN_ART.poses.tired1] = true
+
+local function addFixture(o, shape)
+  local def = o.def or KINDS[o.kind]
+  local f = love.physics.newFixture(o.body, shape, def.density)
+  f:setUserData(o)
+  f:setFriction(def.friction)
+  f:setRestitution(def.restitution)
+  return f
 end
 
 local function clamp(v, lo, hi)
@@ -98,8 +177,32 @@ local function isDizzy(o)
   return o.held or o.awaitingLanding or o.dizzyTime > 0
 end
 
+local function isTired(o)
+  return (o.fatigueTime or 0) > 0
+end
+
+-- Fatigue only blocks mounting once the perform animation is over and the
+-- tired pose is actually showing. During the 1.2 s pose the performer can still
+-- climb or carry a rider.
+local function isTiredForMount(o)
+  return isTired(o) and (o.performTime or 0) <= 0
+end
+
 local function canPerform(o)
   return o.fatigueTime == 0 and not isDizzy(o)
+end
+
+-- Pick the drawing that matches what the performer is doing right now.
+local function performerPose(o)
+  if o.held then
+    return o.dragPose == 2 and 'dragLower' or 'dragUpper'
+  end
+  if o.awaitingLanding or o.dizzyTime > 0 then return 'dizzy' end
+  if (o.performTime or 0) > 0 then return 'perform' end
+  if (o.fatigueTime or 0) > 0 then
+    return o.tiredPose == 2 and 'tired2' or 'tired1'
+  end
+  return 'ord'
 end
 
 return function ()
@@ -121,7 +224,6 @@ return function ()
   local TRUMPET_ART = PERFORMER_ART.trumpet
   local TRUMPET_ART_SCALE = PERFORMER_ART_H
     / select(2, draw.get(string.format(TRUMPET_ART.art, 1)):getDimensions())
-  local STRONGMAN_ART = PERFORMER.strongman.art
   -- The strongman is a performer, so the performer drawing scale applies too.
   local STRONGMAN_ART_H = STRONGMAN_ART.height * PERFORMER_DRAW_SCALE
   local STRONGMAN_ORD_W, STRONGMAN_ORD_H
@@ -131,6 +233,11 @@ return function ()
   local STRONGMAN_TRUMPET = STRONGMAN_ART.trumpet
   local STRONGMAN_TRUMPET_SCALE = STRONGMAN_ART_H
     / select(2, draw.get(STRONGMAN_TRUMPET.art):getDimensions())
+
+  -- Fit the collapsed silhouettes now so the first exhausted performer does
+  -- not cause a hitch.
+  for art in pairs(COLLAPSED_ART) do poseColliderParts(art) end
+
   local EGG_ART_W, EGG_ART_H = draw.get(EGG.art):getDimensions()
   local EGG_DRAW_H = EGG.artHeight
   local EGG_DRAW_W = EGG_ART_W * EGG_DRAW_H / EGG_ART_H
@@ -283,11 +390,7 @@ return function ()
 
     o.fixtures = {}
     for i = 1, #shapes do
-      local f = love.physics.newFixture(o.body, shapes[i], def.density)
-      f:setUserData(o)
-      f:setFriction(def.friction)
-      f:setRestitution(def.restitution)
-      o.fixtures[i] = f
+      o.fixtures[i] = addFixture(o, shapes[i])
     end
     o.fixture = o.fixtures[1]
     o.body:setLinearDamping(def.linearDamping)
@@ -298,6 +401,35 @@ return function ()
       local _, _, mass, inertia = o.body:getMassData()
       o.body:setMassData(def.centerX, def.centerY, mass, inertia)
     end
+  end
+
+  -- A performer's collider follows the pose drawing. Standing poses use the
+  -- round body; collapsed drawings swap in the silhouette fitted collider so a
+  -- tired performer no longer floats on a standing circle.
+  local function setPerformerCollider(o, pose)
+    local artSet = o.strongman and STRONGMAN_ART or PERFORMER_ART
+    local poseArt = artSet.poses[pose]
+    local art = poseArt
+    if art and not o.strongman then
+      art = string.format(art, o.outfitIndex or 1)
+    end
+    if not COLLAPSED_ART[art] then art = nil end
+    if art == o.colliderArt then return end
+    for i = 1, #o.fixtures do o.fixtures[i]:destroy() end
+    o.fixtures = {}
+    if art then
+      local scale = o.strongman and STRONGMAN_ART_SCALE or PERFORMER_ART_SCALE
+      for _, part in ipairs(poseColliderParts(art)) do
+        local shape = love.physics.newRectangleShape(
+          part.x * scale, o.r + part.y * scale,
+          part.w * scale, part.h * scale)
+        o.fixtures[#o.fixtures + 1] = addFixture(o, shape)
+      end
+    else
+      o.fixtures[1] = addFixture(o, love.physics.newCircleShape(o.r))
+    end
+    o.fixture = o.fixtures[1]
+    o.colliderArt = art
   end
 
   local function ownsFixture(o, fixture)
@@ -804,33 +936,41 @@ return function ()
   ---------------------------------------------------------------------------
   -- Spotlight
 
-  local function newHintLight(angle, tilt, spread, speed)
+  local function newHintLight(theta, spread, spec)
     local function vary(amount)
       return 1 + (love.math.random() * 2 - 1) * amount
     end
+    local fx = (HINT.fx + (spec.frequencyOffset or 0)) * (spec.speed or 1)
     return {
-      angle = angle + (love.math.random() * 2 - 1) * spread.angle,
-      tilt = tilt + (love.math.random() * 2 - 1) * spread.tilt,
-      spin = HINT.spin * (speed or 1) * vary(spread.spin),
-      drift = HINT.drift * vary(spread.drift),
-      rx = HINT.rx * vary(spread.track),
-      ry = HINT.ry * vary(spread.track),
-      skew = (love.math.random() * 2 - 1) * spread.skew,
-      scale = HINT.scale * vary(spread.scale),
+      theta = theta + (love.math.random() * 2 - 1) * spread.theta,
+      ax = HINT.ax * (spec.axisScale or 1) * vary(spread.axis),
+      ay = HINT.ay * (spec.axisScale or 1) * vary(spread.axis),
+      fx = fx * vary(spread.frequency),
+      fy = fx * (spec.ratio or 2) * vary(spread.frequency),
+      phaseX = love.math.random() * TAU,
+      phaseY = love.math.random() * TAU,
+      breath = HINT.breath * vary(spread.breath),
+      breathFreq = HINT.breathCycles * vary(spread.breathFrequency),
+      breathPhase = love.math.random() * TAU,
     }
   end
 
   local function newHintLights()
     local lights = {}
-    local base = love.math.random() * math.pi * 2
+    local base = love.math.random() * TAU
     for i = 0, 2 do
-      local a = base + i * math.pi * 2 / 3
-      lights[i + 1] = newHintLight(a, a, HINT.spread)
+      lights[i + 1] = newHintLight(base + i * TAU / 3, HINT.spread, {
+        ratio = i == 1 and 3 or 2,
+        frequencyOffset = HINT.frequencyStep * i,
+      })
     end
     lights[4] = newHintLight(
-      love.math.random() * math.pi * 2,
-      love.math.random() * math.pi * 2,
-      HINT.fourth.spread, HINT.fourth.speed)
+      love.math.random() * TAU, HINT.fourth.spread, {
+        speed = HINT.fourth.speed,
+        ratio = HINT.fourth.ratio,
+        frequencyOffset = HINT.frequencyStep * 3,
+        axisScale = HINT.fourth.axisScale,
+      })
     return lights
   end
 
@@ -1330,6 +1470,12 @@ return function ()
 
   local function canMount(p, support)
     local mount = PERFORMER.mount
+    -- Once the perform animation is over, a tired performer cannot climb and
+    -- is no longer a platform.
+    if isTiredForMount(p) then return false end
+    if support.kind == 'performer' and isTiredForMount(support) then
+      return false
+    end
     if support.kind == 'ladder' then
       -- The ladder has no round support radius; snap near its top platform.
       local topX, topY = support.body:getWorldPoint(0, -support.h / 2)
@@ -1365,6 +1511,14 @@ return function ()
         if o.trumpet and (o.fatigueTime > 0 or o.dizzyTime > 0) then
           dropTrumpet(o)
         end
+        -- Once the perform animation ends, fatigue ends any stack the
+        -- performer is part of: a tired performer neither rides nor carries a
+        -- rider.
+        if isTiredForMount(o) then
+          if o.riding then breakRide(o) end
+          if o.rider then breakRide(o.rider) end
+        end
+        setPerformerCollider(o, performerPose(o))
       end
     end
   end
@@ -1392,15 +1546,22 @@ return function ()
     local performerB = b and b.kind == 'performer'
     if not performerA and not performerB then return end
 
-    -- A performer has a circular fixture, so the contact has at most one point.
-    local x, y = contact:getPositions()
-    if not x then return end
+    -- A standing performer's circle touches at one point, but a collapsed pose
+    -- is built from boxes and can touch at two, so test every contact point.
+    local positions = { contact:getPositions() }
+    if #positions < 2 then return end
     local nx, ny = contact:getNormal()
-    local ax, ay = fa:getBody():getLinearVelocityFromWorldPoint(x, y)
-    local bx, by = fb:getBody():getLinearVelocityFromWorldPoint(x, y)
-    -- Contact-point velocities include rotation, so a tipping plank can hit
-    -- hard at its end. Project onto the normal to measure closing speed.
-    if (ax - bx) * nx + (ay - by) * ny < PERFORMER.dizzyImpactSpeed then return end
+    local fastest = -math.huge
+    for i = 1, #positions, 2 do
+      local x, y = positions[i], positions[i + 1]
+      local ax, ay = fa:getBody():getLinearVelocityFromWorldPoint(x, y)
+      local bx, by = fb:getBody():getLinearVelocityFromWorldPoint(x, y)
+      -- Contact-point velocities include rotation, so a tipping plank can hit
+      -- hard at its end. Project onto the normal to measure closing speed.
+      local closing = (ax - bx) * nx + (ay - by) * ny
+      if closing > fastest then fastest = closing end
+    end
+    if fastest < PERFORMER.dizzyImpactSpeed then return end
     if performerA then dizzyPerformer(a) end
     if performerB then dizzyPerformer(b) end
   end
@@ -1524,15 +1685,17 @@ return function ()
     for i = 1, #objects do
       local b = objects[i]
       local canSupport = b.kind == 'ball' or b.kind == 'ladder'
-        or (b.kind == 'performer' and not isDizzy(b))
+        or (b.kind == 'performer' and not isDizzy(b) and not isTiredForMount(b))
       if canSupport and not b.held and b.rider == nil then
         for j = 1, #objects do
           local p = objects[j]
           -- A performer dropped towards a support may still be "landing";
           -- mounting counts as the landing, so it can perch without touching
-          -- the floor first. Real dizziness still prevents it.
+          -- the floor first. Real dizziness still prevents it, and a tired
+          -- performer can neither climb nor be used as a platform.
           if p.kind == 'performer' and not p.held and p.dizzyTime == 0
-            and p.riding == nil and canMount(p, b) then
+            and not isTiredForMount(p) and p.riding == nil
+            and canMount(p, b) then
             p.awaitingLanding = false
             p.riding = b
             b.rider = p
@@ -1832,44 +1995,42 @@ return function ()
   end
 
   local function hintLayout(s)
-    -- Pale, bigger versions of the spot; they merge into it at the end.
-    local remain = s.warn - s.t
-    local e = clamp((HINT.merge - remain) / HINT.merge, 0, 1)
-    e = e * e * (3 - 2 * e)
-    local count = remain > HINT.join and 3 or 4
-
-    -- Centre only the main trio; the fourth light moves independently.
-    local sumX, sumY = 0, 0
-    for i, h in ipairs(s.lights) do
-      local phase = h.angle + s.t * h.spin
-      local track = h.tilt + s.t * h.drift
-      local tc, ts = math.cos(track), math.sin(track)
-      local ox = math.cos(phase) * h.rx
-      local oy = math.sin(phase) * h.ry
-      local sx = ox + oy * h.skew
-      h.x = s.x + sx * tc - oy * ts
-      h.y = s.y + sx * ts + oy * tc
-      -- The fourth light fades in as it joins.
-      h.a = i == 4 and clamp((HINT.join - remain) / 0.3, 0, 1) or 1
-      if i <= 3 then
-        sumX = sumX + h.x
-        sumY = sumY + h.y
-      end
+    -- Damped Lissajous follow spots: each light sweeps a harmonic path while
+    -- the envelope contracts the whole pattern onto the spot. The light pool
+    -- starts small and blooms to the final radius, with a little focus hunt.
+    local p = clamp(s.t / s.warn, 0, 1)
+    -- Hold a useful amount of sway for most of the countdown, then settle
+    -- smoothly into the spot over the last part.
+    local settle = 1 - HINT.swaySettle
+    local env
+    if p < settle then
+      local u = p / settle
+      env = 1 - (1 - HINT.swayLate) * u * u * (3 - 2 * u)
+    else
+      local u = (p - settle) / HINT.swaySettle
+      env = HINT.swayLate * (1 - u * u * (3 - 2 * u))
     end
-    local shiftX = sumX / 3 - s.x
-    local shiftY = sumY / 3 - s.y
+    local bloom = p * p * (3 - 2 * p)
+    local remain = s.warn - s.t
+    local count = remain > HINT.join and 3 or 4
 
     local layout = {}
     for i = 1, count do
       local h = s.lights[i]
-      local x = h.x - shiftX
-      local y = h.y - shiftY
-      local r = s.r * h.scale
+      -- Keep the sweep centre on stage; the pool itself may overhang the floor
+      -- the same way the real spotlight does.
+      local ax = math.min(h.ax, s.x - PLAY.x1, PLAY.x2 - s.x)
+      local ay = math.min(h.ay, s.y - PLAY.y1, FLOOR_Y - s.y)
+      local u = ax * math.sin(TAU * h.fx * p + h.phaseX)
+      local v = ay * math.sin(TAU * h.fy * p + h.phaseY)
+      local ct, st = math.cos(h.theta), math.sin(h.theta)
+      local hunt = 1 + h.breath * (1 - p)
+        * math.sin(TAU * h.breathFreq * p + h.breathPhase)
       layout[i] = {
-        x = x + (s.x - x) * e,
-        y = y + (s.y - y) * e,
-        r = r + (s.r - r) * e,
-        a = h.a,
+        x = s.x + env * (u * ct - v * st),
+        y = s.y + env * (u * st + v * ct),
+        r = s.r * (HINT.growStart + (1 - HINT.growStart) * bloom) * hunt,
+        a = i == 4 and clamp((HINT.join - remain) / 0.3, 0, 1) or 1,
       }
     end
     return layout
@@ -1955,19 +2116,6 @@ return function ()
     end
   end
 
-  -- Pick the drawing that matches what the performer is doing right now.
-  local function performerPose(o)
-    if o.held then
-      return o.dragPose == 2 and 'dragLower' or 'dragUpper'
-    end
-    if o.awaitingLanding or o.dizzyTime > 0 then return 'dizzy' end
-    if (o.performTime or 0) > 0 then return 'perform' end
-    if (o.fatigueTime or 0) > 0 then
-      return o.tiredPose == 2 and 'tired2' or 'tired1'
-    end
-    return 'ord'
-  end
-
   local function drawMiniTrumpet(x, y, scale, angle)
     local def = KINDS.trumpet
     local s = scale * artScale('trumpet')
@@ -2000,30 +2148,31 @@ return function ()
     local iw, ih = draw.get(art):getDimensions()
     local w, h = iw * scale, ih * scale
     local x, y = o.x, o.y
-    if ay == 1 then
-      -- Everything not hanging from the hand stands on the floor.
-      y = y + o.r
-    end
     if pose == 'dizzy' then
       x = x + math.sin(now * 12 + o.seed) * 4
     end
+    -- Non-held poses hang from their feet, a point on the bottom of the body.
+    local footY = (ay == 1) and o.r or 0
 
     love.graphics.push()
     love.graphics.translate(x, y)
+    -- Follow the body's physics rotation around its origin.
+    love.graphics.rotate(o.angle or 0)
+    love.graphics.translate(0, footY)
     love.graphics.rotate(o.lean or 0)
     love.graphics.setColor(1, 1, 1, 1)
     draw.img(art, 0, 0, w, h, ax, ay, 0)
     if o.trumpet and not joint then
-      drawMiniTrumpet(TRUMPET.carryX, o.y - y + TRUMPET.carryY,
+      drawMiniTrumpet(TRUMPET.carryX, -footY + TRUMPET.carryY,
         TRUMPET.carryScale, -0.08)
     end
     love.graphics.pop()
 
     if pose == 'tired1' or pose == 'tired2' then
-      -- Hang the label just above the drawn head, which moves when artScale
-      -- changes or when the wider strongman drawing is used.
-      local artH = o.strongman and STRONGMAN_ART_H or PERFORMER_ART_H
-      printCentered('TIRED', 14, o.x, o.y + o.r - artH - 7, C.blue)
+      -- Hang the label just above the drawn head, following the body's
+      -- rotation so it stays attached to the collapsed pose.
+      local lx, ly = o.body:getWorldPoint(0, o.r - h - 7)
+      printCentered('TIRED', 14, lx, ly, C.blue)
     end
   end
 
@@ -2529,7 +2678,11 @@ return function ()
   -- The drawing is taller than the body circle, so accept clicks on its head
   -- and feet too; the grab height picks the matching drag pose.
   local function performerHit(o, x, y)
-    if o.fixture and o.fixture:testPoint(x, y) then return true end
+    -- A collapsed pose has several fitted fixtures; test them all so the whole
+    -- drawn body stays grabbable.
+    for i = 1, #o.fixtures do
+      if o.fixtures[i]:testPoint(x, y) then return true end
+    end
     local artH = o.strongman and STRONGMAN_ART_H or PERFORMER_ART_H
     local halfW = o.strongman and math.max(o.r * 1.15, STRONGMAN_ART_W / 2)
       or o.r * 1.15 * PERFORMER_DRAW_SCALE
