@@ -1497,6 +1497,15 @@ return function ()
     return support.r
   end
 
+  -- The strongman's tall drawing is a wide platform: a rider aimed anywhere
+  -- over his upper body can mount and be snapped onto the top of the art.
+  local function overStrongmanBack(p, b, x, y)
+    local top = b.y - rideLift(p, b)
+    return y >= top - p.r and y < b.y
+      and math.abs(x - b.x)
+        <= STRONGMAN_ART_W / 2 + p.r * PERFORMER.mount.dxFactor
+  end
+
   local function canMount(p, support)
     local mount = PERFORMER.mount
     -- Once the perform animation is over, a tired performer cannot climb and
@@ -1515,7 +1524,10 @@ return function ()
     end
     -- When the strongman is involved, the visual seat sits on the top of the
     -- art rather than on the collision circle.
-    if support.strongman or (p.strongman and support.kind == 'performer') then
+    if support.strongman then
+      return overStrongmanBack(p, support, p.x, p.y)
+    end
+    if p.strongman and support.kind == 'performer' then
       local seatX = support.x
       local seatY = support.y - rideLift(p, support) - p.r
       local dx, dy = p.x - seatX, p.y - seatY
@@ -1713,6 +1725,29 @@ return function ()
     p.lean = p.lean + (lean - p.lean) * math.min(1, dt * bal.leanFollow)
   end
 
+  local function mountRider(p, b, snap)
+    p.awaitingLanding = false
+    p.riding = b
+    b.rider = p
+    if snap then
+      -- The strongman's drawing is much taller than his collider, so snap the
+      -- rider onto the top instead of leaving it buried in the big body.
+      local seatX, seatY = rideSeat(p)
+      p.body:setPosition(seatX, seatY)
+      p.body:setLinearVelocity(0, 0)
+      p.body:setAngularVelocity(0)
+      p.body:setAngle(0)
+      p.x, p.y = seatX, seatY
+      p.lean = 0
+    end
+    p.rideJoint = love.physics.newMotorJoint(b.body, p.body,
+      PERFORMER.mount.jointFrequency, true)
+    p.rideJoint:setMaxForce(p.body:getMass() * GRAVITY
+      * PERFORMER.mount.rideMaxForceGravity)
+    p.rideJoint:setMaxTorque(0)
+    updateRideTarget(p, 0)
+  end
+
   local function updateRiders()
     for i = 1, #objects do
       local b = objects[i]
@@ -1728,23 +1763,36 @@ return function ()
           if p.kind == 'performer' and not p.held and p.dizzyTime == 0
             and not isTiredForMount(p) and p.riding == nil
             and canMount(p, b) then
-            p.awaitingLanding = false
-            p.riding = b
-            b.rider = p
-            p.rideJoint = love.physics.newMotorJoint(b.body, p.body,
-              PERFORMER.mount.jointFrequency, true)
-            p.rideJoint:setMaxForce(p.body:getMass() * GRAVITY
-              * PERFORMER.mount.rideMaxForceGravity)
-            p.rideJoint:setMaxTorque(0)
-            updateRideTarget(p, 0)
+            mountRider(p, b, b.strongman == true)
             if b.kind == 'ladder' then
               print('[circus] performer perches on ladder')
+            elseif b.strongman then
+              print('[circus] performer mounts strongman')
             end
             break
           end
         end
       end
     end
+  end
+
+  -- The player aims at the strongman's back, but his collider can stop the
+  -- carried rider short. Judge the drop by the release point and snap instead.
+  local function tryMountOnStrongman(p, x, y)
+    if p.riding or p.held or p.dizzyTime > 0 or isTiredForMount(p) then
+      return false
+    end
+    for i = 1, #objects do
+      local b = objects[i]
+      if b ~= p and b.strongman and not b.held and b.rider == nil
+        and not isDizzy(b) and not isTiredForMount(b)
+        and overStrongmanBack(p, b, x, y) then
+        mountRider(p, b, true)
+        print('[circus] performer sticks to the strongman')
+        return true
+      end
+    end
+    return false
   end
 
   local function rightPerformer(p)
@@ -2822,8 +2870,15 @@ return function ()
       return
     end
     if state == 'playing' and dragging then
-      if dragging.offer then placeOffer(x, y) end
+      local o = dragging.obj
+      local offer = dragging.offer
+      if offer then placeOffer(x, y) end
       finishDrag()
+      -- A rider dropped over the strongman's back snaps to the top of his
+      -- drawing; the collider can otherwise leave them stuck behind him.
+      if not offer and o.kind == 'performer' then
+        tryMountOnStrongman(o, x, y)
+      end
     end
   end
 

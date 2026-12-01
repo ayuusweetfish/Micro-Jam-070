@@ -88,8 +88,9 @@ default font lacks CJK.
   other performer wish. He is too heavy to knock dizzy: impacts, topples and
   being set down leave him standing (`immuneToDizzy` in the config), though
   fatigue after performing still applies. Riders on a strongman sit on the top
-  of his drawing instead of inside his collider. One strongman starts on the
-  opening stage and stagehands can offer another.
+  of his drawing instead of inside his collider: a rider dropped over his back
+  sticks to the top and snaps there like a ball mount. One strongman starts on
+  the opening stage and stagehands can offer another.
 - **Scoring and eggs** — at spotlight resolution, a ready performer scores
   when released. High spots, riding, and playing the trumpet each multiply the
   score by two. A tired or dizzy performer in the light adds one egg. Eggs
@@ -130,8 +131,8 @@ default font lacks CJK.
   animation ends, being tired stops them riding or being ridden. A ball or
   performer support is braked toward the surface below it and gets a small
   sway. A horizontal speed above 200 px/s topples the rider and causes
-  dizziness. A rider on the strongman stands on the top of his drawing rather
-  than his collision circle.
+  dizziness. A rider on the strongman snaps to the top of his drawing rather
+  than his collision circle, and a rider released over his back sticks there.
 - **Stagehands** — offer props in bubbles for 30 s, including a double-size
   crate, a bench, and the strongman. A prop becomes collidable as soon as its
   full shape fits on stage without overlapping another body. Releasing a preview early returns it to
