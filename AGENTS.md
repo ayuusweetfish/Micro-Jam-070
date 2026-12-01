@@ -4,6 +4,22 @@ LOVE2D 11.5 game template. Immediate-mode rendering; scenes own their drawing an
 input. Logical resolution **1280×720** (`W`, `H`), letterboxed into the window;
 simulation runs at a fixed **240 Hz**.
 
+## Working agreement
+
+- Least code that works: short functions, few abstractions, no speculative options.
+  Comments explain *why* (invariants, magic numbers), not *what*. Don't reformat or
+  re-comment code you didn't otherwise change.
+- Small, self-contained steps: one logical change, `love .` still runs, then commit.
+  Keep fixes to that change in that commit; no drive-by edits.
+- Commit messages: imperative, sentence case (see `git log`).
+- Amend only the tip commit, only while it is unpushed, only to fix that same change.
+  Don't push unless asked.
+- Author and committer name your model, not the machine user. Leave `git config`
+  alone; set both per commit:
+  `git -c user.name='DeepSeek-V4.1-Flash' -c user.email='deepseek-v4.1-flash@ayu.localhost' commit -m '…'`
+  Use your own model name for `<Name>`, and a lower-cased `<name>@ayu.localhost`
+  address. Pass the same flags to `--amend`, which re-reads the committer.
+
 ## Circus prototype
 
 `src/scene_circus.lua` is the active game. Flow: bright title → playing on a
