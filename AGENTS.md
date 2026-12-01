@@ -40,6 +40,7 @@ default font lacks CJK.
   multiplies the drawing, collider shapes, compound parts and joint offsets
   together; density is unchanged, so body mass follows the collider area
   (scale squared). It applies on stage, in stagehand bubbles and in wish icons.
+  Actors default to 1.30; the strongman is another 30% larger (`1.30 * 1.30`).
 - **Drag** — a force-limited MouseJoint pulls at the original grab point. Held
   props keep their collisions and retain their physical velocity on release.
   Angular damping reduces spin on held rectangular props. Held performers keep
@@ -55,11 +56,15 @@ default font lacks CJK.
   seesaw; the hinge is limited to ±30° and a performer on either end tips the
   board.
 - **Trumpet** — one starts on the top plank. A free performer who touches it
-  automatically picks it up and plays. Tired or dizzy performers cannot take it,
-  and a performer who becomes tired or dizzy drops it; dragging a performer who
-  already holds it keeps the trumpet. A trumpet-playing performer can satisfy a
-  wish's trumpet component. The regular performer's combined playing drawing is
-  drawn at 0.8× the standing actor's size; the strongman keeps full size.
+  automatically picks it up and plays. Tired or dizzy performers cannot take it.
+  A dizzy performer drops it at once; after scoring, the instrument stays
+  through the perform animation and drops when the tired pose takes over.
+  Dragging a performer who already holds it keeps the trumpet. A
+  trumpet-playing performer can satisfy a wish's trumpet component. While
+  merely carrying it, a performer keeps the normal pose with the small trumpet
+  drawn over it; the combined ready-to-play drawing appears only during the
+  perform animation (drawn at 0.8× the standing actor's size for the regular
+  performer, full size for the strongman).
 - **Performers** — scoring causes fatigue equal to 1.2× the current spotlight
   spawn interval (so fatigue shortens as the show speeds up). A closing speed
   of at least 720 px/s along the normal at a collision point causes 8 s of
@@ -75,8 +80,9 @@ default font lacks CJK.
   complete sprite set
   (`props/performer-N-*`, plus the matching `props/trumpet-performer-N`);
   drawing selects the set by `outfitIndex` and does not tint it. The strongman
-  is a performer with a wider, heavier circle (r=35 instead of 24) and his own
-  art set (`props/strongman-*` plus `props/trumpet-strongman`): standing,
+  is a performer with a wider, heavier circle (base r=35 instead of 24, scaled
+  another 30% beyond the actor default) and his own art set
+  (`props/strongman-*` plus `props/trumpet-strongman`): standing,
   dragged, performing, tired/dizzy, and playing the trumpet. He has no outfit
   color, so he never satisfies a color wish by himself, but he counts for every
   other performer wish. He is too heavy to knock dizzy: impacts, topples and

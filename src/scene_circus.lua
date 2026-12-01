@@ -1535,9 +1535,11 @@ return function ()
         o.fatigueTime = math.max(0, o.fatigueTime - dt)
         o.dizzyTime = math.max(0, o.dizzyTime - dt)
         o.performTime = math.max(0, o.performTime - dt)
-        -- Only fatigue or real dizziness makes the performer drop the
-        -- trumpet; being carried or still landing keeps it.
-        if o.trumpet and (o.fatigueTime > 0 or o.dizzyTime > 0) then
+        -- Dizziness drops the trumpet at once. Scoring sets fatigue but keeps
+        -- the instrument through the perform animation (so the playing pose
+        -- shows it); it falls aside only when the performer slumps.
+        if o.trumpet and (o.dizzyTime > 0
+          or (o.fatigueTime > 0 and o.performTime <= 0)) then
           dropTrumpet(o)
         end
         -- Once the perform animation ends, fatigue ends any stack the
@@ -2156,9 +2158,9 @@ return function ()
     local pose = performerPose(o)
     local artSet = o.strongman and STRONGMAN_ART or PERFORMER_ART
     local poseScale = o.strongman and STRONGMAN_ART_SCALE or PERFORMER_ART_SCALE
-    -- While carrying the trumpet, use the combined drawing so the instrument
-    -- follows the body instead of being drawn separately.
-    local joint = o.trumpet and (pose == 'ord' or pose == 'perform')
+    -- Carrying the trumpet keeps the ordinary pose with the instrument stuck
+    -- on top; the combined ready-to-play drawing is only the perform pose.
+    local joint = o.trumpet and pose == 'perform'
     local art, scale, ax, ay
     local outfitIndex = o.outfitIndex or 1
     if joint then

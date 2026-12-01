@@ -126,11 +126,13 @@ return {
   -- joint anchors) multiply by s, the drawing is drawn at the same s, and
   -- because density is unchanged the mass follows the collider area (s²).
   -- This applies wherever the object appears: on stage, in a stagehand's
-  -- bubble and in an audience wish icon. 1.00 is the authored size; the 1.10
-  -- actor default keeps their previous 10% enlargement, now physical as well.
+  -- bubble and in an audience wish icon. 1.00 is the authored size; the 1.30
+  -- actor default keeps their previous 30% enlargement, now physical as well.
   scale = {
     performer = 1.30,
-    strongman = 1.30,
+    -- The strongman is another 30% larger than the actor default, so his
+    -- drawing and collider both grow together.
+    strongman = 1.30 * 1.30,
     crate = 1.00,
     bigcrate = 1.00,
     ball = 1.00,
@@ -177,7 +179,7 @@ return {
         tired2 = 'props/performer-%d-tired-2',
         dizzy = 'props/performer-%d-dizzy',
       },
-      -- Combined drawing used while the performer carries and plays the
+      -- Combined drawing used for the perform pose while holding the
       -- trumpet. Its body sits on the right, so anchor near the feet there.
       trumpet = {
         art = 'props/trumpet-performer-%d',
@@ -482,15 +484,15 @@ return {
   -- dragged separately. Its x is all the special spawner needs.
   openingProps = {
     { 'seesaw', 320, 0 },
-    { 'bench', 480, FLOOR_Y - 30 },
-    { 'ladder', 565, FLOOR_Y - 71 },
-    { 'crate', 660, FLOOR_Y - 31 },
-    { 'crate', 660, FLOOR_Y - 93 },
-    { 'crate', 730, FLOOR_Y - 31 },
-    { 'crate', 730, FLOOR_Y - 93 },
-    { 'ball', 795, FLOOR_Y - 28 },
-    { 'performer', 850, FLOOR_Y - 24 },
-    { 'strongman', 915, FLOOR_Y - 35 },
+    { 'bench', 455, FLOOR_Y - 30 },
+    { 'ladder', 530, FLOOR_Y - 71 },
+    { 'crate', 613, FLOOR_Y - 31 },
+    { 'crate', 613, FLOOR_Y - 93 },
+    { 'crate', 683, FLOOR_Y - 31 },
+    { 'crate', 683, FLOOR_Y - 93 },
+    { 'ball', 743, FLOOR_Y - 28 },
+    { 'performer', 803, FLOOR_Y - 24 },
+    { 'strongman', 897, FLOOR_Y - 59 },
     { 'bigcrate', 1020, FLOOR_Y - 62 },
     { 'plank', 1020, FLOOR_Y - 132 },
     { 'trumpet', 1020, FLOOR_Y - 153.5 },
