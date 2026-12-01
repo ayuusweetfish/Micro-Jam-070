@@ -35,8 +35,8 @@ default font lacks CJK.
   `physics.gravity` (`9.81*64`). Walls span
   `x=190..1090` and `y=170..606`, and all admitted objects stay on stage.
   Dynamic bodies stay awake so props respond when their support moves.
-  The opening setup includes four crates, one double-size crate, two planks,
-  one trumpet, a bench, an A-frame ladder, a seesaw, and a strongman.
+  The opening setup includes one big crate, two planks, one trumpet, a bench,
+  an A-frame ladder, a seesaw, and a strongman.
 - **Scale** — every physical kind has one `scale` entry in the config. It
   multiplies the drawing, collider shapes, compound parts and joint offsets
   together; density is unchanged, so body mass follows the collider area
@@ -130,8 +130,8 @@ default font lacks CJK.
   balance speed limit applies, and after leaving a support there is a short
   mount cooldown, so a heavy rider and a light support cannot pump energy by
   repeatedly mounting and breaking apart.
-- **Stagehands** — offer props in bubbles for 30 s, including a double-size
-  crate, a bench, and the strongman. A prop becomes collidable as soon as its
+- **Stagehands** — offer props in bubbles for 30 s, including a big crate,
+  a bench, and the strongman. A prop becomes collidable as soon as its
   full shape fits on stage without overlapping another body. Releasing a preview early returns it to
   the stagehand. A performer keeps the outfit index shown in the bubble.
 
