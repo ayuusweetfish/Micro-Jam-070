@@ -16,9 +16,10 @@ simulation runs at a fixed **240 Hz**.
   Don't push unless asked.
 - Author and committer name your model, not the machine user. Leave `git config`
   alone; set both per commit:
-  `git -c user.name='DeepSeek-V4.1-Flash' -c user.email='deepseek-v4.1-flash@ayu.localhost' commit -m '…'`
-  Use your own model name for `<Name>`, and a lower-cased `<name>@ayu.localhost`
-  address. Pass the same flags to `--amend`, which re-reads the committer.
+  `git -c user.name='<Model-Name>' -c user.email='<model-name>@<user>.localhost' commit -m '…'`
+  Use your own model name for `<Model-Name>` and `<model-name>`, and your local
+  Git user, lower-cased, for `<user>` (`git config user.name`); never copy another
+  machine's. Pass the same flags to `--amend`, which re-reads the committer.
 
 ## Circus prototype
 
@@ -136,8 +137,8 @@ default font lacks CJK.
 
 ## Run / build / test
 
-- Run `love .`; on Windows use `./run.bat` (expects LOVE under `misc/love/` — see
-  `misc/love/download.sh`).
+- Run `love .`; on Windows run `.\misc\love\love-11.5-win64\love.exe .` (it
+  expects LOVE under `misc/love/` — see `misc/love/download.sh`).
 - Package: `JS_RUN="node" LOVE_FILE=<persistent-path>/game.love bash misc/build.sh`.
   Use `bash` (the script has no shebang/exec bit); `JS_RUN` defaults to `deno run`,
   so set `node` if deno is unavailable. Add `nomin` to skip minification. Test
