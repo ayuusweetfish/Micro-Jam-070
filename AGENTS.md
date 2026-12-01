@@ -41,11 +41,15 @@ default font lacks CJK.
   together; density is unchanged, so body mass follows the collider area
   (scale squared). It applies on stage, in stagehand bubbles and in wish icons.
   Actors default to 1.30; the strongman is another 30% larger (`1.30 * 1.30`).
+  His standing body is fitted to the drawn silhouette (16 horizontal bands),
+  so props collide with the visible edge instead of the low body circle.
 - **Drag** — a force-limited MouseJoint pulls at the original grab point. Held
   props keep their collisions and retain their physical velocity on release.
   Angular damping reduces spin on held rectangular props. Held performers keep
   a fixed physical rotation while dragged, use a small visual lean, and
   self-right after release.
+- **Pointer** — the tutorial hand is the in-game cursor: pinched while a drag
+  is active and open when the mouse is up.
 - **Props** — the bench uses the stool art with a seat-and-two-legs compound
   collider. The A-frame ladder collides as two angled leg bars plus a top
   platform and can be dragged anywhere by its outline; a performer dropped near
@@ -66,22 +70,25 @@ default font lacks CJK.
   perform animation (drawn at 0.8× the standing actor's size for the regular
   performer, full size for the strongman).
 - **Performers** — scoring causes fatigue equal to 1.2× the current spotlight
-  spawn interval (so fatigue shortens as the show speeds up). A closing speed
-  of at least 720 px/s along the normal at a collision point causes 8 s of
-  dizziness. Picking up a performer also makes them dizzy until they are
-  released and touch the floor or another object. Fatigue and timed dizziness
-  recover independently of this. The TIRED label is currently blue. Once the
-  perform animation ends, a tired performer cannot ride or be ridden: fatigue
-  breaks any stack it is part of, and its collider switches from the standing
-  circle to a silhouette fitted to the collapsed tired drawing (tired-1 and
+  spawn interval (so fatigue shortens as the show speeds up). The strongman
+  performs twice before tiring, and his fatigue then lasts twice as long. A
+  closing speed of at least 720 px/s along the normal at a collision point
+  causes 8 s of dizziness. Picking up a performer also makes them dizzy until
+  they are released and touch the floor or another object. Fatigue and timed
+  dizziness recover independently of this. The TIRED label is currently blue.
+  Once the perform animation ends, a tired performer cannot ride or be ridden:
+  fatigue breaks any stack it is part of, and its collider switches from the
+  standing body to a silhouette fitted to the collapsed tired drawing (the
+  strongman's standing body is already fitted to his drawing; tired-1 and
   tired-2 get separate colliders; the strongman's tied art is shared by his
   tired and dizzy poses). The sprite follows the body's physics rotation, and
   performers keep self-righting while tired. Each of the four outfits has a
   complete sprite set
   (`props/performer-N-*`, plus the matching `props/trumpet-performer-N`);
   drawing selects the set by `outfitIndex` and does not tint it. The strongman
-  is a performer with a wider, heavier circle (base r=35 instead of 24, scaled
-  another 30% beyond the actor default) and his own art set
+  is a performer with a wider, heavier body (base r=35 instead of 24, scaled
+  another 30% beyond the actor default, with a silhouette-fitted standing
+  collider) and his own art set
   (`props/strongman-*` plus `props/trumpet-strongman`): standing,
   dragged, performing, tired/dizzy, and playing the trumpet. He has no outfit
   color, so he never satisfies a color wish by himself, but he counts for every

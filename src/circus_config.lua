@@ -153,6 +153,17 @@ return {
     maxForce = 16000,
   },
 
+  -- Pointer ----------------------------------------------------------------
+  -- The tutorial hand doubles as the in-game pointer: pinched while dragging,
+  -- open otherwise. The hotspot is the pinch point in the sprite.
+  cursor = {
+    grab = 'hand-grab',
+    open = 'hand-open',
+    scale = 0.65,
+    hotX = 0.28,
+    hotY = 0.33,
+  },
+
   -- Performers -------------------------------------------------------------
   performer = {
     -- Every outfit has its own complete sprite set, selected by this index.
@@ -194,6 +205,13 @@ return {
       -- The big guy is too heavy to stun: impacts, topples and being set down
       -- never make him dizzy (fatigue after performing still applies).
       immuneToDizzy = true,
+      -- The standing drawing is the collider (props rest against its edges),
+      -- and more bands follow the silhouette more closely.
+      bodyBands = 16,
+      -- He performs twice before tiring, and then stays tired twice as long
+      -- as a regular actor.
+      performancesToTire = 2,
+      fatigueMultiplier = 2,
       art = {
         height = 111,
         poses = {
@@ -488,11 +506,11 @@ return {
     { 'ladder', 530, FLOOR_Y - 71 },
     { 'crate', 613, FLOOR_Y - 31 },
     { 'crate', 613, FLOOR_Y - 93 },
-    { 'crate', 683, FLOOR_Y - 31 },
-    { 'crate', 683, FLOOR_Y - 93 },
-    { 'ball', 743, FLOOR_Y - 28 },
-    { 'performer', 803, FLOOR_Y - 24 },
-    { 'strongman', 897, FLOOR_Y - 59 },
+    { 'crate', 678, FLOOR_Y - 31 },
+    { 'crate', 678, FLOOR_Y - 93 },
+    { 'ball', 738, FLOOR_Y - 28 },
+    { 'performer', 798, FLOOR_Y - 24 },
+    { 'strongman', 885, FLOOR_Y - 59 },
     { 'bigcrate', 1020, FLOOR_Y - 62 },
     { 'plank', 1020, FLOOR_Y - 132 },
     { 'trumpet', 1020, FLOOR_Y - 153.5 },

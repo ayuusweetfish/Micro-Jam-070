@@ -30,6 +30,7 @@ local EGG_MAX = EGG.max
 local BG = CFG.background
 local COVER = BG.cover
 local TRUMPET = CFG.trumpet
+local CURSOR = CFG.cursor
 local TAU = math.pi * 2
 
 -- UI art layout ------------------------------------------------------------
@@ -104,8 +105,10 @@ local HIGHER_HEIGHT = REQUEST.higherHeight * entityScale('bigcrate')
 -- pixels relative to the drawing's bottom centre. The scene scales them to the
 -- body whenever the pose changes.
 local poseColliderCache = {}
-local function poseColliderParts(art)
-  local cached = poseColliderCache[art]
+local function poseColliderParts(art, bands)
+  bands = bands or PERFORMER.tiredCollider.bands
+  local cacheKey = art .. ':' .. bands
+  local cached = poseColliderCache[cacheKey]
   if cached then return cached end
   local settings = PERFORMER.tiredCollider
   local data = draw.data(art)
@@ -130,9 +133,9 @@ local function poseColliderParts(art)
   local parts = {}
   if minY then
     local span = maxY - minY + 1
-    for b = 0, settings.bands - 1 do
-      local y0 = minY + math.floor(span * b / settings.bands)
-      local y1 = minY + math.floor(span * (b + 1) / settings.bands) - 1
+    for b = 0, bands - 1 do
+      local y0 = minY + math.floor(span * b / bands)
+      local y1 = minY + math.floor(span * (b + 1) / bands) - 1
       local minX, maxX
       for y = y0, y1 do
         if rowMinX[y] then
@@ -152,7 +155,7 @@ local function poseColliderParts(art)
       end
     end
   end
-  poseColliderCache[art] = parts
+  poseColliderCache[cacheKey] = parts
   return parts
 end
 
@@ -173,6 +176,18 @@ local function addFixture(o, shape)
   f:setFriction(def.friction)
   f:setRestitution(def.restitution)
   return f
+end
+
+local function addStrongmanBody(o, scale)
+  local parts = poseColliderParts(STRONGMAN_ART.poses.ord,
+    PERFORMER.strongman.bodyBands)
+  for i = 1, #parts do
+    local part = parts[i]
+    local shape = love.physics.newRectangleShape(
+      part.x * scale, o.r + part.y * scale,
+      part.w * scale, part.h * scale)
+    o.fixtures[#o.fixtures + 1] = addFixture(o, shape)
+  end
 end
 
 local function clamp(v, lo, hi)
@@ -248,6 +263,8 @@ end
 return function ()
   local s = {}
   local W, H = W, H
+  local pointer = { x = W / 2, y = H / 2 }
+  love.mouse.setVisible(false)
   local font = _G['global_font']
   local ART_SX = W / STAGEHAND.art.canvas
   local ART_SY = H * BG.stretchY / STAGEHAND.art.canvasH
@@ -278,6 +295,11 @@ return function ()
   -- Fit the collapsed silhouettes now so the first exhausted performer does
   -- not cause a hitch.
   for art in pairs(COLLAPSED_ART) do poseColliderParts(art) end
+  poseColliderParts(STRONGMAN_ART.poses.ord, PERFORMER.strongman.bodyBands)
+
+  -- The strongman's standing drawing is much wider and taller than a circle,
+  -- so props would otherwise overlap his chest and arms; his body is built
+  -- from the drawn silhouette instead (see addStrongmanBody).
 
   local EGG_ART_W, EGG_ART_H = draw.get(EGG.art):getDimensions()
   local EGG_DRAW_H = EGG.artHeight
@@ -417,7 +439,9 @@ return function ()
     end
 
     local shapes = {}
-    if o.shape == 'compound' then
+    if o.strongman and o.shape == 'circle' then
+      -- Built from the drawing below, not from the generic circle.
+    elseif o.shape == 'compound' then
       for i = 1, #def.parts do
         local p = def.parts[i]
         shapes[i] = love.physics.newRectangleShape(
@@ -430,8 +454,13 @@ return function ()
     end
 
     o.fixtures = {}
-    for i = 1, #shapes do
-      o.fixtures[i] = addFixture(o, shapes[i])
+    if o.strongman and o.shape == 'circle' then
+      addStrongmanBody(o, STRONGMAN_ART_SCALE)
+      o.colliderArt = 'strongman-ord'
+    else
+      for i = 1, #shapes do
+        o.fixtures[i] = addFixture(o, shapes[i])
+      end
     end
     o.fixture = o.fixtures[1]
     o.body:setLinearDamping(def.linearDamping)
@@ -444,9 +473,9 @@ return function ()
     end
   end
 
-  -- A performer's collider follows the pose drawing. Standing poses use the
-  -- round body; collapsed drawings swap in the silhouette fitted collider so a
-  -- tired performer no longer floats on a standing circle.
+  -- A performer's collider follows the pose drawing. The regular troupe uses
+  -- the round standing body; the strongman's standing and collapsed poses use
+  -- the fitted silhouette so props rest against the drawn edges.
   local function setPerformerCollider(o, pose)
     local artSet = o.strongman and STRONGMAN_ART or PERFORMER_ART
     local poseArt = artSet.poses[pose]
@@ -455,7 +484,11 @@ return function ()
       art = string.format(art, o.outfitIndex or 1)
     end
     if not COLLAPSED_ART[art] then art = nil end
-    if art == o.colliderArt then return end
+    -- The strongman's standing body uses the silhouette; track that key so the
+    -- collider is rebuilt when he is dragged, performs, or goes tired.
+    local standing = o.strongman and pose == 'ord'
+    local key = art or (standing and 'strongman-ord')
+    if key == o.colliderArt then return end
     for i = 1, #o.fixtures do o.fixtures[i]:destroy() end
     o.fixtures = {}
     if art then
@@ -466,11 +499,13 @@ return function ()
           part.w * scale, part.h * scale)
         o.fixtures[#o.fixtures + 1] = addFixture(o, shape)
       end
+    elseif standing then
+      addStrongmanBody(o, STRONGMAN_ART_SCALE)
     else
       o.fixtures[1] = addFixture(o, love.physics.newCircleShape(o.r))
     end
     o.fixture = o.fixtures[1]
-    o.colliderArt = art
+    o.colliderArt = key
   end
 
   local function ownsFixture(o, fixture)
@@ -530,6 +565,7 @@ return function ()
       o.fatigueTime = 0
       o.dizzyTime = 0
       o.performTime = 0
+      o.performCount = 0
       o.tiredPose = 1
       o.dragPose = 1
       o.lean = 0
@@ -1272,6 +1308,17 @@ return function ()
             performed[#performed + 1] = o
             addFloat('+' .. mult, o.x, o.y - 52, C.gold, mult > 2 and 32 or 28)
             local fatigue = currentFatigueDuration()
+            if o.strongman then
+              -- The strongman shows off twice before he tires, and then rests
+              -- twice as long as the regular troupe.
+              o.performCount = (o.performCount or 0) + 1
+              if o.performCount < PERFORMER.strongman.performancesToTire then
+                fatigue = 0
+              else
+                o.performCount = 0
+                fatigue = fatigue * PERFORMER.strongman.fatigueMultiplier
+              end
+            end
             o.fatigueTime = fatigue
             o.performTime = PERFORMER_ART.performTime
             o.tiredPose = love.math.random(1, 2)
@@ -1774,25 +1821,6 @@ return function ()
         end
       end
     end
-  end
-
-  -- The player aims at the strongman's back, but his collider can stop the
-  -- carried rider short. Judge the drop by the release point and snap instead.
-  local function tryMountOnStrongman(p, x, y)
-    if p.riding or p.held or p.dizzyTime > 0 or isTiredForMount(p) then
-      return false
-    end
-    for i = 1, #objects do
-      local b = objects[i]
-      if b ~= p and b.strongman and not b.held and b.rider == nil
-        and not isDizzy(b) and not isTiredForMount(b)
-        and overStrongmanBack(p, b, x, y) then
-        mountRider(p, b, true)
-        print('[circus] performer sticks to the strongman')
-        return true
-      end
-    end
-    return false
   end
 
   local function rightPerformer(p)
@@ -2524,6 +2552,9 @@ return function ()
       alpha, TUTORIAL.handScale)
   end
 
+  -- The tutorial hand is also the pointer: pinched while a drag is active,
+  -- open when the mouse is up. It is drawn inline at the end of s.draw.
+
   ---------------------------------------------------------------------------
   -- UI
 
@@ -2774,6 +2805,7 @@ return function ()
   end
 
   s.press = function (x, y)
+    pointer.x, pointer.y = x, y
     if state == 'title' then
       return
     end
@@ -2837,9 +2869,11 @@ return function ()
   end
 
   s.hover = function (x, y)
+    pointer.x, pointer.y = x, y
   end
 
   s.move = function (x, y)
+    pointer.x, pointer.y = x, y
     if state == 'over' then
       confirmBtn.move(x, y)
       return
@@ -2857,6 +2891,7 @@ return function ()
   end
 
   s.release = function (x, y)
+    pointer.x, pointer.y = x, y
     if state == 'title' then
       startGame(true)
       return
@@ -2876,8 +2911,18 @@ return function ()
       finishDrag()
       -- A rider dropped over the strongman's back snaps to the top of his
       -- drawing; the collider can otherwise leave them stuck behind him.
-      if not offer and o.kind == 'performer' then
-        tryMountOnStrongman(o, x, y)
+      if not offer and o.kind == 'performer'
+        and not (o.riding or o.held or o.dizzyTime > 0 or isTiredForMount(o)) then
+        for i = 1, #objects do
+          local b = objects[i]
+          if b ~= o and b.strongman and not b.held and b.rider == nil
+            and not isDizzy(b) and not isTiredForMount(b)
+            and overStrongmanBack(o, b, x, y) then
+            mountRider(o, b, true)
+            print('[circus] performer sticks to the strongman')
+            break
+          end
+        end
       end
     end
   end
@@ -2943,9 +2988,15 @@ return function ()
       love.graphics.setColor(0, 0, 0, blackFade)
       love.graphics.rectangle('fill', 0, 0, W, H)
     end
+    local sprite = dragging and CURSOR.grab or CURSOR.open
+    local iw, ih = draw.get(sprite):getDimensions()
+    love.graphics.setColor(1, 1, 1, 1)
+    draw.img(sprite, pointer.x, pointer.y,
+      iw * CURSOR.scale, ih * CURSOR.scale, CURSOR.hotX, CURSOR.hotY)
   end
 
   s.destroy = function ()
+    love.mouse.setVisible(true)
   end
 
   return s
