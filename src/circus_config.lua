@@ -272,11 +272,9 @@ return {
     },
     -- Longest side of a splat, before its small random size variation.
     splatSize = 90,
-    -- The wall stains dry out over one second, then light up again under a
-    -- real spotlight.
+    -- The wall stains dry out over one second and ignore spotlights.
     splatDark = 0.34,
     darkenTime = 1.0,
-    brightenTime = 0.18,
     -- Wait this long after the fifth egg splats before showing the result.
     overDelay = 1.0,
     flightTime = { 0.85, 1.15 },

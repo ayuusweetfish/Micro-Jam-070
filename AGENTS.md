@@ -89,8 +89,8 @@ default font lacks CJK.
   normally fly in from the audience in a parabola; an egg released by an unmet
   wish instead leaves its thought bubble and arcs up to the wall. Either way it
   lands as one of three splats on the tent wall; the stain dries dark over a
-  second and brightens again while a real (not warning) spotlight covers it.
-  The result screen waits one second after the fifth egg splats.
+  second and spotlights do not light it again. The result screen waits one
+  second after the fifth egg splats.
 - **Spotlight** — 8 s warning, 0.9 s lit, then a 0.4 s fade. Each spotlight
   keeps that countdown. Spawns start 9.3 s apart and the spawn frequency
   doubles over 120 s, so multiple spotlights are warning at once later in the

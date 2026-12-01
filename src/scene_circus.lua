@@ -1126,18 +1126,6 @@ return function ()
     end
   end
 
-  local function splatIsLit(sp)
-    for i = 1, #spots do
-      local s = spots[i]
-      if (s.phase == 'on' or s.phase == 'fade')
-        and distance(sp.x, sp.y, s.x, s.y)
-          <= s.r + math.min(sp.w, sp.h) * 0.25 then
-        return true
-      end
-    end
-    return false
-  end
-
   local function updateEggEffects(dt)
     for i = #eggShots, 1, -1 do
       local e = eggShots[i]
@@ -1162,11 +1150,7 @@ return function ()
     for i = 1, #splats do
       local sp = splats[i]
       sp.age = sp.age + dt
-      if splatIsLit(sp) then
-        sp.bright = math.min(1, sp.bright + dt / EGG.brightenTime)
-      else
-        sp.bright = math.max(EGG.splatDark, sp.bright - dt / EGG.darkenTime)
-      end
+      sp.bright = math.max(EGG.splatDark, sp.bright - dt / EGG.darkenTime)
     end
   end
 
@@ -2136,8 +2120,8 @@ return function ()
     if not coverVisible() then drawFrame() end
   end
 
-  -- Stains live on the tent wall behind the actors. They dry out over time and
-  -- light back up while a real spotlight covers them.
+  -- Stains live on the tent wall behind the actors and dry dark; spotlights do
+  -- not light them back up.
   local function drawSplats()
     for i = 1, #splats do
       local sp = splats[i]
