@@ -39,7 +39,7 @@ return {
   -- the large hand-drawn art is scaled down, at the cost of slightly softer
   -- ink on the smallest props. Off by default.
   render = {
-    smoothSampling = false,
+    smoothSampling = true,
   },
 
   -- Physics ----------------------------------------------------------------
@@ -115,6 +115,20 @@ return {
       limit = math.rad(30) },
   },
 
+  -- Per-object drawing scale -------------------------------------------------
+  -- Multiplies each sprite when it is drawn; the physics body is unchanged.
+  -- 1.00 draws at the object's normal size, 1.10 draws it ten percent larger.
+  -- This applies wherever the object is drawn (stage, stagehand preview and
+  -- audience wish icons).
+  artScale = {
+    performer = 1.10,
+    crate = 1.00,
+    bigcrate = 1.00,
+    ball = 1.00,
+    plank = 1.00,
+    trumpet = 1.00,
+  },
+
   -- Drag -------------------------------------------------------------------
   drag = {
     targetRange = 16,
@@ -135,8 +149,9 @@ return {
     dizzyImpactSpeed = 720,
     -- Poses share one scale so the drawings keep their relative sizes.
     art = {
-      -- On-screen height of the standing drawing. Deriving the scale from the
-      -- image keeps the actor the same size when the artwork is replaced.
+      -- Base on-screen height of the standing drawing, before artScale. Deriving
+      -- the scale from the image keeps the actor the same size when the artwork
+      -- is replaced.
       height = 72,
       performTime = 1.2,
       -- The outfit index fills in the first %d placeholder.

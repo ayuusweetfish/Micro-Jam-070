@@ -13,6 +13,7 @@ local FLOOR_Y = CFG.floorY
 local PLAY = CFG.play
 local GRAVITY = CFG.gravity
 local KINDS = CFG.kinds
+local ART_SCALE = CFG.artScale or {}
 local OUTFIT_COUNT = CFG.performer.outfits
 local C = CFG.colors
 local PHYSICS = CFG.physics
@@ -57,6 +58,11 @@ local RESULT = {
 -- The guided first show is on by default for each session. Set
 -- CIRCUS_SKIP_TUTORIAL to any non-empty value to jump straight into the show.
 local tutorialSeen = (os.getenv('CIRCUS_SKIP_TUTORIAL') or '') ~= ''
+
+-- Visual-only scale, so tuning a drawing never moves its physics body.
+local function artScale(kind)
+  return ART_SCALE[kind] or 1
+end
 
 local function clamp(v, lo, hi)
   if v < lo then return lo end
@@ -106,14 +112,18 @@ return function ()
   local COVER_SCALE = W / 1920
   local STAFF_W = STAGEHAND.art.width * ART_SX
   local STAFF_H = STAGEHAND.art.height * ART_SY
-  local PERFORMER_ART_H = PERFORMER_ART.height
+  local PERFORMER_DRAW_SCALE = artScale('performer')
+  -- On-screen height of the drawn performer, used by the sprite scale and by
+  -- the enlarged click area around the drawing.
+  local PERFORMER_ART_H = PERFORMER_ART.height * PERFORMER_DRAW_SCALE
   local PERFORMER_ART_SCALE = PERFORMER_ART_H
     / select(2, draw.get(string.format(PERFORMER_ART.poses.ord, 1)):getDimensions())
   local TRUMPET_ART = PERFORMER_ART.trumpet
   local TRUMPET_ART_SCALE = PERFORMER_ART_H
     / select(2, draw.get(string.format(TRUMPET_ART.art, 1)):getDimensions())
   local STRONGMAN_ART = PERFORMER.strongman.art
-  local STRONGMAN_ART_H = STRONGMAN_ART.height
+  -- The strongman is a performer, so the performer drawing scale applies too.
+  local STRONGMAN_ART_H = STRONGMAN_ART.height * PERFORMER_DRAW_SCALE
   local STRONGMAN_ORD_W, STRONGMAN_ORD_H
     = draw.get(STRONGMAN_ART.poses.ord):getDimensions()
   local STRONGMAN_ART_SCALE = STRONGMAN_ART_H / STRONGMAN_ORD_H
@@ -1960,14 +1970,15 @@ return function ()
 
   local function drawMiniTrumpet(x, y, scale, angle)
     local def = KINDS.trumpet
+    local s = scale * artScale('trumpet')
     love.graphics.setColor(1, 1, 1, 1)
-    draw.img(def.art, x, y, def.w * scale, def.h * scale, 0.5, 0.5, angle or 0)
+    draw.img(def.art, x, y, def.w * s, def.h * s, 0.5, 0.5, angle or 0)
   end
 
   local function drawPerformer(o)
     local pose = performerPose(o)
     local artSet = o.strongman and STRONGMAN_ART or PERFORMER_ART
-    local artScale = o.strongman and STRONGMAN_ART_SCALE or PERFORMER_ART_SCALE
+    local poseScale = o.strongman and STRONGMAN_ART_SCALE or PERFORMER_ART_SCALE
     -- While carrying the trumpet, use the combined drawing so the instrument
     -- follows the body instead of being drawn separately.
     local joint = o.trumpet and (pose == 'ord' or pose == 'perform')
@@ -1982,7 +1993,7 @@ return function ()
     else
       local poseArt = artSet.poses[pose]
       art = o.strongman and poseArt or string.format(poseArt, outfitIndex)
-      scale = artScale
+      scale = poseScale
       ax = 0.5
       ay = (pose == 'dragUpper' or pose == 'dragLower') and 0.5 or 1
     end
@@ -2009,16 +2020,21 @@ return function ()
     love.graphics.pop()
 
     if pose == 'tired1' or pose == 'tired2' then
-      local labelY = o.y - (o.strongman and 68 or 45)
-      printCentered('TIRED', 14, o.x, labelY, C.blue)
+      -- Hang the label just above the drawn head, which moves when artScale
+      -- changes or when the wider strongman drawing is used.
+      local artH = o.strongman and STRONGMAN_ART_H or PERFORMER_ART_H
+      printCentered('TIRED', 14, o.x, o.y + o.r - artH - 7, C.blue)
     end
   end
 
   local function drawProp(o, tint)
     local def = KINDS[o.kind]
-    local w, h = o.w, o.h
+    local s = artScale(o.kind)
+    local w, h
     if def.shape == 'circle' then
-      w, h = o.r * 2, o.r * 2
+      w, h = o.r * 2 * s, o.r * 2 * s
+    else
+      w, h = o.w * s, o.h * s
     end
     if tint then
       love.graphics.setColor(tint[1], tint[2], tint[3], 1)
@@ -2159,8 +2175,12 @@ return function ()
       end
     else
       local def = KINDS[preview.kind]
-      pw, ph = preview.w, preview.h
-      if def.shape == 'circle' then pw, ph = preview.r * 2, preview.r * 2 end
+      local s = artScale(preview.kind)
+      if def.shape == 'circle' then
+        pw, ph = preview.r * 2 * s, preview.r * 2 * s
+      else
+        pw, ph = preview.w * s, preview.h * s
+      end
     end
     -- Fit larger props inside the bubble without shrinking small ones.
     local scale = math.min(STAGEHAND.previewScale,
@@ -2512,9 +2532,24 @@ return function ()
     if o.fixture and o.fixture:testPoint(x, y) then return true end
     local artH = o.strongman and STRONGMAN_ART_H or PERFORMER_ART_H
     local halfW = o.strongman and math.max(o.r * 1.15, STRONGMAN_ART_W / 2)
-      or o.r * 1.15
+      or o.r * 1.15 * PERFORMER_DRAW_SCALE
     return x >= o.x - halfW and x <= o.x + halfW
       and y >= o.y + o.r - artH and y <= o.y + o.r
+  end
+
+  -- The art can be drawn larger than the collider, so accept clicks on the
+  -- visible overhang too. Compound props are covered by the fixture test, so
+  -- this only has to add the scaled-up outline.
+  local function artHit(o, x, y)
+    local s = artScale(o.kind)
+    if s == 1 then return false end
+    local def = KINDS[o.kind]
+    if def.shape == 'circle' then
+      local dx, dy = x - o.x, y - o.y
+      return dx * dx + dy * dy <= (o.r * s) ^ 2
+    end
+    local lx, ly = o.body:getLocalPoint(x, y)
+    return math.abs(lx) <= o.w * s / 2 and math.abs(ly) <= o.h * s / 2
   end
 
   s.press = function (x, y)
@@ -2571,6 +2606,7 @@ return function ()
           local lx, ly = o.body:getLocalPoint(x, y)
           hit = math.abs(lx) <= o.w / 2 and math.abs(ly) <= o.h / 2
         end
+        if not hit then hit = artHit(o, x, y) end
         if hit then
           print('[circus] grab ' .. o.kind)
           beginDrag(o, x, y)
