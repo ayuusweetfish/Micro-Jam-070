@@ -148,7 +148,9 @@ return {
     angularDamping = 2,
     jointFrequency = 32,
     jointDamping = 1,
-    maxForce = 16000,
+    -- Mouse-joint force cap in newtons, shared by every body. It does not
+    -- scale with mass, so heavy props accelerate less than light ones.
+    maxForce = 7200,
   },
 
   -- Performers -------------------------------------------------------------

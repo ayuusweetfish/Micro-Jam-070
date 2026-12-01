@@ -581,7 +581,8 @@ return function ()
     local joint = love.physics.newMouseJoint(body, x, y)
     joint:setFrequency(DRAG.jointFrequency)
     joint:setDampingRatio(DRAG.jointDamping)
-    joint:setMaxForce(body:getMass() * DRAG.maxForce)
+    -- A fixed force budget: heavy bodies accelerate less and feel heavier.
+    joint:setMaxForce(DRAG.maxForce)
     dragging.joint = joint
     dragging.x, dragging.y = x, y
   end
