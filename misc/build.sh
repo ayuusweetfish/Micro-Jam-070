@@ -15,7 +15,7 @@ cp -pr aud img main.lua src "$t/"
   if [ "$1" != "nomin" ]; then
     echo Minifying
     find . -type f -name '*.lua' | while read i; do
-      ${JS_RUN} "${LUAMIN_ROOT}/luamin.js" -c < "$i" > "$t/_tmp"
+      ${JS_RUN} "${LUAMIN_ROOT}/bin/luamin" -c < "$i" > "$t/_tmp"
       mv "$t/_tmp" "$i"
     done
   fi
