@@ -63,10 +63,7 @@ return {
     plank = { shape = 'rect', w = 132, h = 16, density = 0.4,
       friction = 1.1, restitution = 0.05, linearDamping = 0.2,
       art = 'props/plank' },
-    crate = { shape = 'rect', w = 62, h = 62, density = 0.8,
-      friction = 1.1, restitution = 0.05, linearDamping = 0.2,
-      art = 'props/crate' },
-    -- Both crate sizes share one drawing so the big box reads as a crate.
+    -- The big crate reuses the old crate drawing.
     bigcrate = { shape = 'rect', w = 124, h = BIG_CRATE_H, density = 0.8,
       friction = 1.1, restitution = 0.05, linearDamping = 0.2,
       art = 'props/crate' },
@@ -133,7 +130,6 @@ return {
     -- The strongman is another 30% larger than the actor default, so his
     -- drawing and collider both grow together.
     strongman = 1.30 * 1.30,
-    crate = 1.00,
     bigcrate = 1.00,
     ball = 1.00,
     plank = 1.00,
@@ -362,7 +358,6 @@ return {
       { 'strongman', 10 },
       { 'ball', 9 },
       { 'plank', 8 },
-      { 'crate', 15 },
       { 'bigcrate', 20 },
       { 'bench', 10 },
     },
@@ -516,10 +511,6 @@ return {
     { 'seesaw', 320, 0 },
     { 'bench', 455, FLOOR_Y - 30 },
     { 'ladder', 530, FLOOR_Y - 71 },
-    { 'crate', 613, FLOOR_Y - 31 },
-    { 'crate', 613, FLOOR_Y - 93 },
-    { 'crate', 678, FLOOR_Y - 31 },
-    { 'crate', 678, FLOOR_Y - 93 },
     { 'ball', 738, FLOOR_Y - 28 },
     { 'performer', 798, FLOOR_Y - 24 },
     { 'strongman', 885, FLOOR_Y - 59 },

@@ -2644,8 +2644,8 @@ return function ()
     drawMiniProp('ball', x, y, scale, tint)
   end
 
-  local function drawMiniCrate(x, y, scale, big, tint)
-    drawMiniProp(big and 'bigcrate' or 'crate', x, y, scale, tint)
+  local function drawMiniCrate(x, y, scale, tint)
+    drawMiniProp('bigcrate', x, y, scale, tint)
   end
 
   local function drawRequestIcon(r, x, y)
@@ -2673,7 +2673,7 @@ return function ()
       drawMiniBall(0, 16, 0.40, REQUEST.blackOutfit)
       drawMiniPerformer(0, -6, 0.45, accent)
     elseif r.kind == 'high' then
-      drawMiniCrate(0, 16, 0.29, true, REQUEST.blackOutfit)
+      drawMiniCrate(0, 16, 0.29, REQUEST.blackOutfit)
       drawMiniPerformer(0, -13, 0.44, accent)
       love.graphics.setColor(1, 0.82, 0.32, 0.95)
       love.graphics.setLineWidth(2.5)
@@ -2681,8 +2681,8 @@ return function ()
       love.graphics.line(-19, -5, -24, 1)
       love.graphics.line(-19, -5, -14, 1)
     elseif r.kind == 'higher' then
-      drawMiniCrate(0, 20, 0.18, true, REQUEST.blackOutfit)
-      drawMiniCrate(0, -2.32, 0.18, true, REQUEST.blackOutfit)
+      drawMiniCrate(0, 20, 0.18, REQUEST.blackOutfit)
+      drawMiniCrate(0, -2.32, 0.18, REQUEST.blackOutfit)
       drawMiniPerformer(0, -21, 0.27, accent)
       love.graphics.setColor(1, 0.82, 0.32, 0.95)
       love.graphics.setLineWidth(2.5)
