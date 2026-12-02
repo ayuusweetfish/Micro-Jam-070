@@ -14,4 +14,19 @@ ${JS_RUN} "${LOVEJS_ROOT}/index.js" --title "${TITLE}" -c -m ${MEMORY} "${LOVE_F
 rm -rf "${OUTPUT_ROOT}/theme"
 cp -p misc/web/index.html "${OUTPUT_ROOT}/index.html"
 
+# Replace package UUID
+tmp_gamejs=$(mktemp)
+sed 's|"package_uuid":"[^"]*"|"package_uuid":"b69ae95a-63f4-4441-9e83-829a1a593913"|' \
+  "${OUTPUT_ROOT}/game.js" > "${tmp_gamejs}"
+cat "${tmp_gamejs}" > "${OUTPUT_ROOT}/game.js"
+rm -f "${tmp_gamejs}"
+
 echo "Exported to ${OUTPUT_ROOT}"
+
+(
+  cd "${OUTPUT_ROOT}"
+  find . -exec touch -t 198001010000 {} +
+  ZIP_FILE="${OUTPUT_ROOT}/build_web.zip"
+  find . -type f -print | sort | zip "${ZIP_FILE}" -X -@ -9
+  sha1sum "${ZIP_FILE}"
+)
