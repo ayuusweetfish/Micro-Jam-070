@@ -37,8 +37,8 @@ return function (complete_fn)
     end
     local target_x = W * (0.05 + 0.85 * (progress / total))
     local target_y = H * (0.9 + 0.01 * math.sin(T / 240 * math.pi))
-    butterfly_x = butterfly_x + (target_x - butterfly_x) * 0.015
-    butterfly_y = butterfly_y + (target_y - butterfly_y) * 0.015
+    butterfly_x = butterfly_x + (target_x - butterfly_x) * 0.025
+    butterfly_y = butterfly_y + (target_y - butterfly_y) * 0.025
   end
 
   s.draw = function ()

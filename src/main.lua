@@ -80,7 +80,7 @@ director.set_scene(require('scene_loading')(function ()
 
   director.replace_scene(
     require('scene_circus')(),
-    not true and _G['transition_fade'](0.1, 0.1, 0.1) or nil)
+    true and _G['transition_fade'](0., 0., 0.) or nil)
 end, true))
 
 local sinceAudioUpdate = 0
