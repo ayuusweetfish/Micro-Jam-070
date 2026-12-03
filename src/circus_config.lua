@@ -168,7 +168,9 @@ return {
     outfits = 4,
     selfRightFrequency = 5,
     selfRightDamping = 0.8,
-    fatigueIntervalMultiplier = 1.2,
+    -- Scoring costs this many spotlight intervals of fatigue. It uses the
+    -- current interval, so fatigue shortens as the show speeds up.
+    fatigueIntervalMultiplier = 2.4,
     dizzyTime = 8,
     dizzyImpactSpeed = 720,
     -- Poses share one scale so the drawings keep their relative sizes.
@@ -327,10 +329,12 @@ return {
   stagehand = {
     max = 2,
     life = 30,
-    spawnMin = 20,
-    spawnMax = 28,
+    -- Keep the average arrival at one every 20 s; the first one comes early
+    -- so the opening show fills its stage sooner.
+    spawnMin = 16,
+    spawnMax = 24,
     retry = 2.5,
-    initialTimer = 6.5,
+    initialTimer = 4,
     enterTime = 0.55,
     enterSlide = 280,
     leaveTime = 0.6,
@@ -355,11 +359,15 @@ return {
     },
     propWeights = {
       { 'performer', 30 },
-      { 'strongman', 10 },
+      -- The strongman is rare: half the old rate.
+      { 'strongman', 5 },
       { 'ball', 9 },
       { 'plank', 8 },
       { 'bigcrate', 20 },
       { 'bench', 10 },
+      -- The opening props are random, so a show can start without a trumpet;
+      -- the stagehands keep one reachable for the trumpet wishes.
+      { 'trumpet', 5 },
     },
   },
 
@@ -392,29 +400,41 @@ return {
     baseInterval = 9.3,
     rampTime = 120,
     maxFrequencyMultiplier = 2,
+    -- Spawn gaps jitter around the ramped interval without changing its mean,
+    -- so the average density is untouched but the rhythm is irregular.
+    intervalJitter = { 0.62, 1.38 },
     warn = 8.0,
     onDuration = 0.9,
     fadeDuration = 0.4,
     highChance = 0.35,
     normalRadius = 106,
     highRadius = 80,
+    -- One spawn in three is a big follow spot: twice the radius, and so twice
+    -- the circumference. Its warning animation is scaled to match the pool,
+    -- and it only appears while at least five performers are on stage.
+    bigChance = 0.3,
+    bigScale = 2,
+    -- High spots only appear in the upper part of the stage.
     highYMax = 420,
-    bottomMargin = 80,
-    minYOffset = 30,
-    sideMargin = 8,
     -- Keep live spotlight centers at least this fraction of the stage width apart.
     minSeparationFactor = 0.25,
+    -- A spot centre only has to sit inside the stage collision box; the pool
+    -- itself may hang over the walls.
     positionTries = 40,
     positionGridStep = 24,
     retryDelay = 0.5,
+    -- Sometimes the next spot re-hits roughly where the previous one was.
+    nearLastChance = 0.3,
+    nearLastOffset = 90,
     light = { 1.00, 0.93, 0.60 },
     -- The show sits on the dark backdrop; spots reveal the bright tent art.
     -- Warning hints start faint and reach these values at the end of their
-    -- countdown.
+    -- countdown. The heavy early blur spreads the light thin, so the start
+    -- values are brighter than a crisp hint would need.
     hintRevealAlpha = 0.42,
-    hintRevealStartAlpha = 0.22,
+    hintRevealStartAlpha = 0.32,
     hintTintAlpha = 0.14,
-    hintTintStartAlpha = 0.07,
+    hintTintStartAlpha = 0.10,
     -- Warm yellow wash over the lit area.
     filter = { 1.00, 0.82, 0.30 },
     filterConeAlpha = 0.06,
@@ -423,15 +443,19 @@ return {
       -- Damped Lissajous follow-spot hints: each light sweeps a harmonic path
       -- while the envelope contracts the whole pattern onto the spot. The
       -- light pool blooms from a small point to the final radius, with a
-      -- decaying focus-hunt wobble.
+      -- decaying focus-hunt wobble. Both the contraction and the blur clear
+      -- slow-then-fast, so the hints keep their swing and their softness for
+      -- most of the warning, then snap into focus.
       ax = 100, ay = 40,
       fx = 1.2, frequencyStep = 0.25,
-      -- Keep most of the sweep late in the warning, then settle smoothly
-      -- over the final fraction. Larger swayLate = more late movement.
-      swayLate = 0.35, swaySettle = 0.25,
+      -- Amplitude and blur decay as 1 - p^easePower (slow start, fast finish).
+      easePower = 2.2,
       growStart = 0.25,
       breath = 0.10, breathCycles = 1.8,
       join = 3.0,
+      -- Starting gaussian sigma in screen pixels; it reaches zero exactly when
+      -- the light enters the judging state.
+      blurMax = 30,
       spread = { theta = 0.18, frequency = 0.08, axis = 0.08,
         breath = 0.25, breathFrequency = 0.15 },
       fourth = {
@@ -503,19 +527,31 @@ return {
     blue = { 0.40, 0.70, 1.00 },
   },
   -- Opening arrangement ----------------------------------------------------
-  -- Positions are independent of the scale table above: they are authored
-  -- values, so retune them when a scaled opening prop should sit elsewhere.
-  -- The seesaw is a composite: the base anchors the joint and the plank is
-  -- dragged separately. Its x is all the special spawner needs.
-  openingProps = {
-    { 'seesaw', 320, 0 },
-    { 'bench', 455, FLOOR_Y - 30 },
-    { 'ladder', 530, FLOOR_Y - 71 },
-    { 'ball', 738, FLOOR_Y - 28 },
-    { 'performer', 798, FLOOR_Y - 24 },
-    { 'strongman', 885, FLOOR_Y - 59 },
-    { 'bigcrate', 1020, FLOOR_Y - 62 },
-    { 'plank', 1020, FLOOR_Y - 132 },
-    { 'trumpet', 1020, FLOOR_Y - 153.5 },
+  -- The actor is the only fixed piece of the opening stage. Everything else
+  -- is drawn at random from `weights`: a few props set down on the floor or
+  -- stacked on one another. The seesaw is a composite (its x is all the
+  -- special spawner needs), so it always stands on the floor.
+  opening = {
+    performerX = 798,
+    minProps = 1,
+    maxProps = 3,
+    -- Chance that a prop is stacked instead of placed on the floor.
+    stackChance = 0.45,
+    -- Sideways jitter of a stacked prop around the prop below it.
+    stackOffset = 10,
+    -- Small air gap so stacked bodies settle instead of starting inside.
+    gap = 3,
+    tries = 24,
+    -- The props that can appear. A stacked prop needs a base at least as
+    -- wide as itself, so balls and trumpets only ever sit on the floor.
+    weights = {
+      { 'bigcrate', 22 },
+      { 'plank', 18 },
+      { 'ball', 16 },
+      { 'bench', 12 },
+      { 'ladder', 10 },
+      { 'trumpet', 10 },
+      { 'seesaw', 8 },
+    },
   },
 }

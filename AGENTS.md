@@ -32,11 +32,17 @@ default font lacks CJK.
   bubble, then release them in the low spotlight. Impacts never make a performer
   dizzy during it. Restarts in the same session skip it.
 - **Stage** — Box2D uses the config's `physics.meter` (64 px) and
-  `physics.gravity` (`9.81*64`). Walls span
-  `x=190..1090` and `y=170..606`, and all admitted objects stay on stage.
-  Dynamic bodies stay awake so props respond when their support moves.
-  The opening setup includes one big crate, two planks, one trumpet, a bench,
-  an A-frame ladder, a seesaw, and a strongman.
+  `physics.gravity` (`9.81*64`). The lower stage is the authored rectangle
+  (`x=190..1090`, floor `y=606`, side walls up to `y=170`), and above that the
+  collision follows the tent roof: `circus_bounds` scans the backdrop once and
+  builds a trapezoidal cap (about `x=256..1029` at `y=39`, widening to the
+  walls at the shoulder). All admitted objects stay inside this shape, and
+  spotlights may be placed anywhere inside it. Dynamic bodies stay awake so
+  props respond when their support moves.
+  The opening stage holds the one fixed performer plus one to three random
+  props from the config's weights; each prop is set down on the floor or
+  stacked on a prop at least as wide as itself. Seesaws always stand alone on
+  the floor.
 - **Scale** — every physical kind has one `scale` entry in the config. It
   multiplies the drawing, collider shapes, compound parts and joint offsets
   together; density is unchanged, so body mass follows the collider area
@@ -51,6 +57,14 @@ default font lacks CJK.
   self-right after release.
 - **Pointer** — the tutorial hand is the in-game cursor: pinched while a drag
   is active and open when the mouse is up.
+- **Pause** — a round pause button at the top right freezes the show. The
+  frozen frame dissolves to black and white through a fine particle mask
+  (`circus_pause.lua`); the foreground shows the session time and score, a
+  dizzy-performer tile with a question mark that opens a three-page placeholder
+  manual (rectangles stand in for art and text, arrow buttons page it, clicking
+  outside returns to pause), and a continue button. Continuing plays the same
+  mask backwards while the simulation stays frozen. The scene's clock freezes
+  while the overlay is open, so the pause time is not counted.
 - **Props** — the bench uses the stool art with a seat-and-two-legs compound
   collider. The A-frame ladder collides as two angled leg bars plus a top
   platform and can be dragged anywhere by its outline; a performer dropped near
@@ -60,8 +74,9 @@ default font lacks CJK.
   works as a handle, including the arch), so dragging it moves the whole
   seesaw; the hinge is limited to ±30° and a performer on either end tips the
   board.
-- **Trumpet** — one starts on the top plank. A free performer who touches it
-  automatically picks it up and plays. Tired or dizzy performers cannot take it.
+- **Trumpet** — one can start on the opening stage (the opening props are
+  random), and stagehands occasionally bring one. A free performer who touches
+  it automatically picks it up and plays. Tired or dizzy performers cannot take it.
   A dizzy performer drops it at once; after scoring, the instrument stays
   through the perform animation and drops when the tired pose takes over.
   Dragging a performer who already holds it keeps the trumpet. A
@@ -70,8 +85,9 @@ default font lacks CJK.
   drawn over it; the combined ready-to-play drawing appears only during the
   perform animation (drawn at 0.8× the standing actor's size for the regular
   performer, full size for the strongman).
-- **Performers** — scoring causes fatigue equal to 1.2× the current spotlight
-  spawn interval (so fatigue shortens as the show speeds up). The strongman
+- **Performers** — scoring causes fatigue equal to 2.4× the current spotlight
+  spawn interval (so fatigue shortens as the show speeds up; this is twice the
+  old 1.2×, so every actor stays tired twice as long). The strongman
   performs twice before tiring, and his fatigue then lasts twice as long. A
   closing speed of at least 720 px/s along the normal at a collision point
   causes 8 s of dizziness. Picking up a performer also makes them dizzy until
@@ -97,26 +113,43 @@ default font lacks CJK.
   being set down leave him standing (`immuneToDizzy` in the config), though
   fatigue after performing still applies. Riders on a strongman sit on the top
   of his drawing instead of inside his collider: a rider dropped over his back
-  sticks to the top and snaps there like a ball mount. One strongman starts on
-  the opening stage and stagehands can offer another.
+  sticks to the top and snaps there like a ball mount. He no longer starts on
+  the opening stage; stagehands offer him now and then, at half the usual
+  prop rate.
 - **Scoring and eggs** — at spotlight resolution, a ready performer scores
   when released. High spots, riding, and playing the trumpet each multiply the
-  score by two. A tired or dizzy performer in the light adds one egg. Eggs
-  normally fly in from the audience in a parabola; an egg released by an unmet
-  wish instead leaves its thought bubble and arcs up to the wall. Either way it
-  lands as one of three splats on the tent wall; the stain dries dark over a
-  second and spotlights do not light it again. The result screen waits one
-  second after the fifth egg splats.
+  score by two. A tired or dizzy performer in the light adds one egg and
+  panics: if the player is dragging them, the grab drops immediately and they
+  fall straight down, while the sprite buzzes at fly-wing frequency and turns
+  into a pure black-and-white silhouette until that egg splats on the wall.
+  Eggs normally fly in from the audience in a parabola; an egg released by an
+  unmet wish instead leaves its thought bubble and arcs up to the wall. Either
+  way it lands as one of three splats on the tent wall; the stain dries dark
+  over a second and spotlights do not light it again. The result screen waits
+  one second after the fifth egg splats.
 - **Spotlight** — 8 s warning, 0.9 s lit, then a 0.4 s fade. Each spotlight
-  keeps that countdown. Spawns start 9.3 s apart and the spawn frequency
+  keeps that countdown. Spawns average 9.3 s apart and the spawn frequency
   doubles over 120 s, so multiple spotlights are warning at once later in the
-  show. Live spot centers stay at least a quarter of the stage width apart.
-  Normal radius is 106 and high radius is 80. The show stays on the dark
-  backdrop; warning hints are damped Lissajous sweeps, one per pale pool: a
-  pool starts small and far out, hunts around the spot with a contracting
-  harmonic path, keeps most of that swing late, and settles into the spot's
-  center and radius over the final quarter of the warning. A lit spot reveals
-  the bright art at full opacity.
+  show; every gap is jittered around the ramped interval (0.62–1.38×) so the
+  rhythm is irregular. Sometimes the next spot re-hits roughly where the
+  previous one was, but only after that earlier spot's judging saw a performer
+  succeed (a live previous spot is ignored for the spacing rule).
+  Live spot centers normally stay at least a quarter of the stage width apart,
+  but a spot only needs its center inside the fitted tent shape, so a pool
+  may hang over walls and the floor. The light centre cannot be higher than a
+  stack of a third of the objects currently on stage would stand, counting
+  every prop, performer and the strongman at its drawn height. Normal radius
+  is 106 and high radius is 80. A big spot with twice the radius (and so twice
+  the circumference) can appear only while at least five performers are on
+  stage; its judging circle, light pool, hint sweep and blur all scale with
+  the pool. The show stays on the dark backdrop; warning hints are
+  damped Lissajous sweeps, one per pale pool: a pool starts small and far out,
+  hunts around the spot with a contracting harmonic path, and settles into the
+  spot's center and radius by the end of the warning, with the contraction
+  clearing slow-then-fast. The hint pools start heavily gaussian-blurred (they read as
+  soft smudges, not circles) and sharpen to zero blur when the light enters
+  the judging state; the blur clears with the same slow-then-fast curve. A lit
+  spot reveals the bright art at full opacity and has no outline.
 - **Audience wishes** — the first wish arrives 15 s after the show starts and
   the interval shrinks to 10 s over 120 s. Wishes appear in one of five
   thought-bubble slots on the apron below the stage. The weighted pool is a
@@ -145,10 +178,12 @@ default font lacks CJK.
   applies, and after leaving a support there is a short mount cooldown, so a
   heavy rider and a light support cannot pump energy by repeatedly mounting
   and breaking apart.
-- **Stagehands** — offer props in bubbles for 30 s, including a big crate,
-  a bench, and the strongman. A prop becomes collidable as soon as its
-  full shape fits on stage without overlapping another body. Releasing a preview early returns it to
-  the stagehand. A performer keeps the outfit index shown in the bubble.
+- **Stagehands** — the first arrives after about 4 s and later arrivals average
+  one every 20 s. They offer props in bubbles for 30 s, including a big crate,
+  a bench, a trumpet, and (less often) the strongman. A prop becomes
+  collidable as soon as its full shape fits on stage without overlapping
+  another body. Releasing a preview early returns it to the stagehand. A
+  performer keeps the outfit index shown in the bubble.
 
 ## Run / build / test
 
@@ -174,6 +209,8 @@ default font lacks CJK.
 | `src/base/director.lua` | Window/scale, fixed-step loop, input routing, scene switching, replay harness. |
 | `src/scene_loading.lua` | Boot scene; loads images one per tick, then runs its callback. |
 | `src/scene_circus.lua` | Active circus prototype (rules above). |
+| `src/circus_pause.lua` | Pause overlay: particle grayscale mask, stats, placeholder manual, resume. |
+| `src/circus_bounds.lua` | Fits the playable collision shape and light placement to the tent art. |
 | `src/circus_config.lua` | Tuning data for the circus: timings, ramp curves, weights, physics, layout. |
 | `src/scene_test.lua` | Example scene — copy this for new scenes. |
 | `src/utils/draw.lua` | Asset discovery/loading, `img`/`shadow`/`enclose`. |

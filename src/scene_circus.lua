@@ -5,6 +5,18 @@
 local draw = require 'utils/draw'
 local button = require 'utils/button'
 local CFG = require 'circus_config'
+local Pause = require 'circus_pause'
+local BOUNDS = require 'circus_bounds'
+
+-- Performers about to become a rotten egg are drawn as a hard black-and-white
+-- silhouette until their egg hits the wall.
+local EGG_SHADER = love.graphics.newShader([[
+  vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
+    vec4 c = Texel(tex, tc);
+    number v = step(0.45, dot(c.rgb, vec3(0.299, 0.587, 0.114)));
+    return vec4(v, v, v, c.a) * color;
+  }
+]])
 
 local STEP = 1 / 240
 
@@ -30,6 +42,7 @@ local EGG_MAX = EGG.max
 local BG = CFG.background
 local COVER = BG.cover
 local TRUMPET = CFG.trumpet
+local OPENING = CFG.opening
 local CURSOR = CFG.cursor
 local TAU = math.pi * 2
 
@@ -262,6 +275,11 @@ end
 
 return function ()
   local s = {}
+  -- Session clock and pause overlay live on the scene table to stay inside
+  -- Lua's 200-local limit for this factory.
+  s.sessionTime = 0
+  -- Collision and light placement follow the tent silhouette; circus_bounds
+  -- scans the backdrop once and caches the fitted trapezoid.
   local W, H = W, H
   local pointer = { x = W / 2, y = H / 2 }
   love.mouse.setVisible(false)
@@ -333,6 +351,9 @@ return function ()
   local endingTimer = nil
   local dragging = nil
   local spots = {}
+  -- The most recently spawned spot, kept after it resolves so the next one
+  -- can sometimes re-hit a similar place.
+  local lastSpot = nil
   local tutorialSpot = nil
   local tutorial = nil
   local rules = nil
@@ -350,6 +371,9 @@ return function ()
   local requestTimer = 0
   local requestSerial = 0
   local unmetPending = nil
+
+  -- The pause overlay owns its own state (see circus_pause.lua); the scene
+  -- only freezes while it reports blocking.
 
   local function rampProgress(duration)
     return clamp(showTime / duration, 0, 1)
@@ -609,6 +633,97 @@ return function ()
     print(string.format('[circus] seesaw at %d', x))
   end
 
+  -- Opening arrangement ----------------------------------------------------
+  -- The actor is the only fixed piece; the rest of the opening stage is a
+  -- random handful of props, some of them stacked.
+  local function spawnOpening()
+    local function randomKind()
+      local weights = OPENING.weights
+      local total = 0
+      for i = 1, #weights do total = total + weights[i][2] end
+      local r = love.math.random() * total
+      for i = 1, #weights do
+        r = r - weights[i][2]
+        if r <= 0 then return weights[i][1] end
+      end
+      return weights[#weights][1]
+    end
+
+    -- Props must not start inside each other or the actor.
+    local function spotFree(boxes, x, y, hw, hh)
+      for i = 1, #boxes do
+        local b = boxes[i]
+        if math.abs(x - b.x) < hw + b.hw + OPENING.gap
+          and math.abs(y - b.y) < hh + b.hh + OPENING.gap then
+          return false
+        end
+      end
+      return true
+    end
+
+    local actor = addObject('performer', OPENING.performerX, FLOOR_Y - 24)
+    local boxes = {
+      { x = actor.x, y = actor.y, hw = actor.r, hh = actor.r },
+    }
+    local bases = {}
+    local kinds = {}
+    for _ = 1, love.math.random(OPENING.minProps, OPENING.maxProps) do
+      local kind = randomKind()
+      if kind == 'seesaw' then
+        local hw, hh = KINDS.seesawplank.w / 2 + 2, 40
+        for _ = 1, OPENING.tries do
+          local x = randomRange(PLAY.x1 + hw + OPENING.gap,
+            PLAY.x2 - hw - OPENING.gap)
+          local y = FLOOR_Y - hh
+          if spotFree(boxes, x, y, hw, hh) then
+            addSeesaw(x)
+            boxes[#boxes + 1] = { x = x, y = y, hw = hw, hh = hh }
+            kinds[#kinds + 1] = kind
+            break
+          end
+        end
+      else
+        local o = newObject(kind, 0, 0)
+        local hw, hh = o.r or o.w / 2, o.r or o.h / 2
+        for _ = 1, OPENING.tries do
+          local base
+          if love.math.random() < OPENING.stackChance then
+            local wide = {}
+            for i = 1, #bases do
+              if bases[i].hw >= hw then wide[#wide + 1] = bases[i] end
+            end
+            if #wide > 0 then base = wide[love.math.random(1, #wide)] end
+          end
+          local x, y
+          if base then
+            x = base.x + randomRange(-OPENING.stackOffset, OPENING.stackOffset)
+            y = base.y - base.hh - hh - OPENING.gap
+          else
+            x = randomRange(PLAY.x1 + hw + OPENING.gap,
+              PLAY.x2 - hw - OPENING.gap)
+            y = FLOOR_Y - hh - OPENING.gap
+          end
+          x = clamp(x, PLAY.x1 + hw + OPENING.gap,
+            PLAY.x2 - hw - OPENING.gap)
+          if y - hh >= PLAY.y1 and spotFree(boxes, x, y, hw, hh) then
+            o.x, o.y = x, y
+            makeBody(o, true)
+            objects[#objects + 1] = o
+            local box = { x = x, y = y, hw = hw, hh = hh }
+            boxes[#boxes + 1] = box
+            -- Balls roll away and trumpets are too small to build on.
+            if kind ~= 'ball' and kind ~= 'trumpet' then
+              bases[#bases + 1] = box
+            end
+            kinds[#kinds + 1] = kind
+            break
+          end
+        end
+      end
+    end
+    print('[circus] opening: actor + ' .. table.concat(kinds, ', '))
+  end
+
   local function attachDragJoint(x, y)
     local o = dragging.obj
     local body = o.body
@@ -738,8 +853,7 @@ return function ()
     local o, h = dragging.obj, dragging.offer
     o.x, o.y = x, y
     local hw, hh = o.r or o.w / 2, o.r or o.h / 2
-    if x - hw < PLAY.x1 or x + hw > PLAY.x2
-      or y - hh < PLAY.y1 or y + hh > FLOOR_Y then return end
+    if not BOUNDS.fits(x, y, hw, hh) then return end
 
     -- Test the inactive preview before it becomes a permanent stage fixture.
     o.body:setPosition(x, y)
@@ -1059,54 +1173,96 @@ return function ()
     return lights
   end
 
-  local function spotPositionClear(x, y)
+  local function spotPositionClear(x, y, ignore)
     local limit = STAGE.w * SPOT.minSeparationFactor
     local limitSq = limit * limit
     for i = 1, #spots do
       local s = spots[i]
-      local dx, dy = x - s.x, y - s.y
-      if dx * dx + dy * dy < limitSq then return false end
+      if s ~= ignore then
+        local dx, dy = x - s.x, y - s.y
+        if dx * dx + dy * dy < limitSq then return false end
+      end
     end
     return true
   end
 
-  local function findSpotPosition(r, high)
-    local xMin = PLAY.x1 + r + SPOT.sideMargin
-    local xMax = PLAY.x2 - r - SPOT.sideMargin
-    local yMin = PLAY.y1 + r + SPOT.minYOffset
-    local yMax = high and SPOT.highYMax or PLAY.y2 - SPOT.bottomMargin
+  local function findSpotPosition(wantHigh)
+    -- The light can only reach as high as a stack of a third of the objects
+    -- currently on stage would stand (each at its drawn height, actors
+    -- included). That keeps the top of the light tied to what is buildable.
+    local stackHeight = 0
+    for i = 1, #objects do
+      local o = objects[i]
+      if o.kind == 'performer' then
+        stackHeight = stackHeight
+          + (o.strongman and STRONGMAN_ART_H or PERFORMER_ART_H)
+      elseif o.shape == 'circle' then
+        stackHeight = stackHeight + o.r * 2
+      else
+        stackHeight = stackHeight + (o.h or 0)
+      end
+    end
+    local minY = math.max(BOUNDS.topY,
+      math.min(FLOOR_Y - 1, FLOOR_Y - stackHeight / 3))
+    local high = wantHigh and minY <= SPOT.highYMax
+    local yMax = high and math.min(SPOT.highYMax, FLOOR_Y) or FLOOR_Y
+    if minY > yMax then return nil end
+
+    -- Now and then the follow spot finds the act again: a similar place to
+    -- the previous spot, even while that one is still finishing. This only
+    -- happens after an earlier judging has seen a performer succeed.
+    if lastSpot ~= nil and lastSpot.hadPerformed
+      and love.math.random() < SPOT.nearLastChance then
+      local y = clamp(lastSpot.y + randomRange(-SPOT.nearLastOffset,
+        SPOT.nearLastOffset), minY, yMax)
+      local lo, hi = BOUNDS.spanAt(y)
+      local x = clamp(lastSpot.x + randomRange(-SPOT.nearLastOffset,
+        SPOT.nearLastOffset), lo, hi)
+      if spotPositionClear(x, y, lastSpot) then return x, y, high end
+    end
 
     for _ = 1, SPOT.positionTries do
-      local x = love.math.random(xMin, xMax)
-      local y = love.math.random(yMin, yMax)
-      if spotPositionClear(x, y) then return x, y end
+      local y = randomRange(minY, yMax)
+      local lo, hi = BOUNDS.spanAt(y)
+      local x = randomRange(lo, hi)
+      if spotPositionClear(x, y) then return x, y, high end
     end
 
     -- Deterministic fallback if random attempts keep landing near live spots.
-    for y = yMin, yMax, SPOT.positionGridStep do
-      for x = xMin, xMax, SPOT.positionGridStep do
-        if spotPositionClear(x, y) then return x, y end
+    for y = minY, yMax, SPOT.positionGridStep do
+      local lo, hi = BOUNDS.spanAt(y)
+      for x = lo, hi, SPOT.positionGridStep do
+        if spotPositionClear(x, y) then return x, y, high end
       end
     end
     return nil
   end
 
   local function spawnSpot()
-    local high = love.math.random() < SPOT.highChance
-    local r = high and SPOT.highRadius or SPOT.normalRadius
-    local x, y = findSpotPosition(r, high)
+    local wantHigh = love.math.random() < SPOT.highChance
+    -- A big follow spot is twice the circumference, so twice the radius; it
+    -- only comes out once the troupe on stage is big enough for it.
+    local actors = 0
+    for i = 1, #objects do
+      if objects[i].kind == 'performer' then actors = actors + 1 end
+    end
+    local big = actors >= 5 and love.math.random() < SPOT.bigChance
+    local x, y, high = findSpotPosition(wantHigh)
     if x == nil then
       print('[circus] no room for another spot')
       return false
     end
+    local r = (high and SPOT.highRadius or SPOT.normalRadius)
+      * (big and SPOT.bigScale or 1)
 
     spots[#spots + 1] = {
       phase = 'warn', t = 0,
       warn = SPOT.warn, onDuration = SPOT.onDuration, fadeDuration = SPOT.fadeDuration,
-      x = x, y = y, r = r, high = high, lights = newHintLights(),
+      x = x, y = y, r = r, high = high, big = big, lights = newHintLights(),
     }
-    print(string.format('[circus] spot %s at %d,%d r=%d t=%.1f',
-      high and 'HIGH' or 'normal', x, y, r, showTime))
+    lastSpot = spots[#spots]
+    print(string.format('[circus] spot %s%s at %d,%d r=%d t=%.1f',
+      high and 'HIGH' or 'normal', big and ' BIG' or '', x, y, r, showTime))
     return true
   end
 
@@ -1152,7 +1308,7 @@ return function ()
   end
 
   local function addEgg(x, y, opts)
-    if state ~= 'playing' then return end
+    if state ~= 'playing' then return nil end
     eggs = math.min(EGG_MAX, eggs + 1)
     eggShake = 1
     print(string.format('[circus] rotten egg (%d/%d)', eggs, EGG_MAX))
@@ -1164,6 +1320,7 @@ return function ()
       endingTimer = nil
       if dragging then endDrag() end
     end
+    return shot
   end
 
   local function updateEggEffects(dt)
@@ -1183,6 +1340,10 @@ return function ()
         }
         table.remove(eggShots, i)
         print(string.format('[circus] egg splat at %d,%d', e.tx, e.ty))
+        if e.owner and e.owner.eggFx then
+          e.owner.eggFx = e.owner.eggFx - 1
+          if e.owner.eggFx <= 0 then e.owner.eggFx = nil end
+        end
         if e.final then endingTimer = EGG.overDelay end
       end
     end
@@ -1375,10 +1536,30 @@ return function ()
       end
     end
     checkRequests(stats)
+    -- Only a spot whose judging actually saw a performer can be re-hit soon.
+    s.hadPerformed = #performed > 0
 
     for i = 1, #debris do
       if state ~= 'playing' then break end
-      addEgg(debris[i].x, debris[i].y - 46 - (i - 1) * 32)
+      local p = debris[i]
+      -- A performer caught in the light panics. If the player is dragging
+      -- them, the mouse grab is dropped at once and they fall straight down;
+      -- their sprite then buzzes and turns pure black and white until the egg
+      -- this produces has hit the wall.
+      if p.held and dragging and dragging.obj == p then
+        endDrag()
+        p.body:setLinearVelocity(0, 0)
+        p.body:setAngularVelocity(0)
+        p.body:setAngle(0)
+        p.angle = 0
+      end
+      p.eggFx = (p.eggFx or 0) + 1
+      local shot = addEgg(p.x, p.y - 46 - (i - 1) * 32)
+      if shot then
+        shot.owner = p
+      elseif p.eggFx then
+        p.eggFx = p.eggFx > 1 and p.eggFx - 1 or nil
+      end
     end
     print(string.format('[circus] spot resolved: +%d score, eggs=%d, debris=%d',
       gained, eggs, #debris))
@@ -1404,7 +1585,10 @@ return function ()
     spotSpawnTimer = spotSpawnTimer - dt
     if spotSpawnTimer <= 0 then
       if spawnSpot() then
-        spotSpawnTimer = currentSpotInterval()
+        -- Jitter around the ramped interval: the average rate stays the same,
+        -- but the rhythm stops sounding like a metronome.
+        spotSpawnTimer = currentSpotInterval() * randomRange(
+          SPOT.intervalJitter[1], SPOT.intervalJitter[2])
       else
         spotSpawnTimer = SPOT.retryDelay
       end
@@ -1424,6 +1608,7 @@ return function ()
     clearObjects()
     state = 'title'
     spots = {}
+    lastSpot = nil
     tutorialSpot = nil
     spotSpawnTimer = 0
     showTime = 0
@@ -1445,6 +1630,7 @@ return function ()
     titleRise = 2
     hudSlide = 0
     overTimer = 0
+    s.sessionTime = 0
     confirmBtn.enabled = false
     closeBtn.enabled = false
   end
@@ -1470,7 +1656,9 @@ return function ()
     overTimer = 0
     titleRise = showCover and 0 or COVER.slideTime
     hudSlide = 0
+    s.sessionTime = 0
     spots = {}
+    lastSpot = nil
     tutorialSpot = nil
     spotSpawnTimer = SPOT.firstDelay
     showTime = 0
@@ -1495,14 +1683,7 @@ return function ()
       return
     end
 
-    for i = 1, #CFG.openingProps do
-      local p = CFG.openingProps[i]
-      if p[1] == 'seesaw' then
-        addSeesaw(p[2])
-      else
-        addObject(p[1], p[2], p[3])
-      end
-    end
+    spawnOpening()
     print('[circus] game start')
   end
 
@@ -1667,9 +1848,9 @@ return function ()
   world = love.physics.newWorld(0, GRAVITY, true)
   world:setCallbacks(nil, nil, preSolve)
 
-  local function staticBox(cx, cy, w, h)
+  local function staticBox(cx, cy, w, h, angle)
     local body = love.physics.newBody(world, cx, cy, 'static')
-    local shape = love.physics.newRectangleShape(w, h)
+    local shape = love.physics.newRectangleShape(0, 0, w, h, angle or 0)
     local fixture = love.physics.newFixture(body, shape)
     fixture:setFriction(PHYSICS.wall.friction)
     fixture:setRestitution(PHYSICS.wall.restitution)
@@ -1677,13 +1858,16 @@ return function ()
   end
 
   -- A closed boundary keeps every admitted body on stage, including held props.
-  local midX, midY = (PLAY.x1 + PLAY.x2) / 2, (PLAY.y1 + FLOOR_Y) / 2
-  local playW, playH = PLAY.x2 - PLAY.x1, FLOOR_Y - PLAY.y1
+  -- The sides and roof come from circus_bounds, which fits them to the art;
+  -- the floor stays the authored straight line.
+  local midX = (PLAY.x1 + PLAY.x2) / 2
+  local playW = PLAY.x2 - PLAY.x1
   local wall = PHYSICS.wall
   floorFixture = staticBox(midX, FLOOR_Y + wall.inset, playW + wall.thickness * 2, wall.thickness)
-  staticBox(midX, PLAY.y1 - wall.inset, playW + wall.thickness * 2, wall.thickness)
-  staticBox(PLAY.x1 - wall.inset, midY, wall.thickness, playH)
-  staticBox(PLAY.x2 + wall.inset, midY, wall.thickness, playH)
+  for i = 1, #BOUNDS.walls do
+    local b = BOUNDS.walls[i]
+    staticBox(b.x, b.y, b.w, b.h, b.angle)
+  end
 
   local function surfaceSpeed(support)
     local bestNormalY = PHYSICS.surfaceNormalThreshold
@@ -2044,6 +2228,7 @@ return function ()
   end
 
   local function updatePlaying(dt)
+    s.sessionTime = s.sessionTime + dt
     if titleRise < 1.2 then titleRise = titleRise + dt end
     -- Let the scene fade in fully before the HUD slides into place.
     if titleRise >= COVER.slideTime and blackDir == 0 then
@@ -2112,33 +2297,29 @@ return function ()
     return clamp(s.t / s.warn, 0, 1)
   end
 
+  -- A big spot's warning hunts and blurs on the same relative scale as its
+  -- pool, so the extra circumference does not read as a different animation.
   local function hintLayout(s)
     -- Damped Lissajous follow spots: each light sweeps a harmonic path while
     -- the envelope contracts the whole pattern onto the spot. The light pool
     -- starts small and blooms to the final radius, with a little focus hunt.
     local p = clamp(s.t / s.warn, 0, 1)
-    -- Hold a useful amount of sway for most of the countdown, then settle
-    -- smoothly into the spot over the last part.
-    local settle = 1 - HINT.swaySettle
-    local env
-    if p < settle then
-      local u = p / settle
-      env = 1 - (1 - HINT.swayLate) * u * u * (3 - 2 * u)
-    else
-      local u = (p - settle) / HINT.swaySettle
-      env = HINT.swayLate * (1 - u * u * (3 - 2 * u))
-    end
+    -- Slow start, fast finish: the hint keeps most of its swing until late,
+    -- then collapses into the spot. The blur clears the same way.
+    local env = 1 - p ^ HINT.easePower
     local bloom = p * p * (3 - 2 * p)
     local remain = s.warn - s.t
     local count = remain > HINT.join and 3 or 4
+    local k = s.big and SPOT.bigScale or 1
 
     local layout = {}
     for i = 1, count do
       local h = s.lights[i]
-      -- Keep the sweep centre on stage; the pool itself may overhang the floor
-      -- the same way the real spotlight does.
-      local ax = math.min(h.ax, s.x - PLAY.x1, PLAY.x2 - s.x)
-      local ay = math.min(h.ay, s.y - PLAY.y1, FLOOR_Y - s.y)
+      -- Keep the sweep centre inside the fitted tent shape; the pool itself
+      -- may overhang the floor the same way the real spotlight does.
+      local lo, hi = BOUNDS.spanAt(s.y)
+      local ax = math.min(h.ax * k, s.x - lo, hi - s.x)
+      local ay = math.min(h.ay * k, s.y - BOUNDS.topY, FLOOR_Y - s.y)
       local u = ax * math.sin(TAU * h.fx * p + h.phaseX)
       local v = ay * math.sin(TAU * h.fy * p + h.phaseY)
       local ct, st = math.cos(h.theta), math.sin(h.theta)
@@ -2152,6 +2333,170 @@ return function ()
       }
     end
     return layout
+  end
+
+  -- Warning lights start as heavy gaussian blobs and sharpen into the real
+  -- circle. The mask is drawn at half resolution, blurred with a separable
+  -- gaussian and stretched back to 2x: a very wide blur stays cheap and the
+  -- small upscale hides the sampling. The region covers every hint position
+  -- plus the widest blur tail. Coverage lives in the red channel of an opaque
+  -- black canvas; the game clears through a wrapper that drops alpha, so
+  -- transparent canvases are not safe here.
+  local hintFx = { baseW = 700, baseH = 560 }
+  hintFx.scene = s
+
+  -- A big spot's warning effect covers a proportionally larger region so the
+  -- wider hunt and the heavier blur are not clipped by the mask canvas.
+  function hintFx.region(s)
+    local k = s.big and SPOT.bigScale or 1
+    return hintFx.baseW * k, hintFx.baseH * k
+  end
+
+  hintFx.blurShader = love.graphics.newShader([[
+    extern vec2 dir;
+    extern number sigma;
+    vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
+      vec4 sum = vec4(0.0);
+      number total = 0.0;
+      for (int i = -6; i <= 6; i++) {
+        number d = float(i) * sigma * 0.7;
+        number w = exp(-(d * d) / (2.0 * sigma * sigma));
+        sum += Texel(tex, tc + dir * d) * w;
+        total += w;
+      }
+      return sum / total;
+    }
+  ]])
+
+  -- The warning reveal is the bright art seen through the blurred mask.
+  hintFx.revealShader = love.graphics.newShader([[
+    extern Image bg;
+    extern vec2 regionOrigin;
+    extern vec2 regionSize;
+    extern vec2 bgSize;
+    extern number revealAlpha;
+    vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
+      vec4 m = Texel(tex, tc);
+      vec2 pos = regionOrigin + tc * regionSize;
+      vec4 b = Texel(bg, pos / bgSize);
+      return vec4(b.rgb, m.r * revealAlpha);
+    }
+  ]])
+
+  hintFx.tintShader = love.graphics.newShader([[
+    extern vec3 tint;
+    extern number tintAlpha;
+    vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
+      vec4 m = Texel(tex, tc);
+      return vec4(tint, m.r * tintAlpha);
+    }
+  ]])
+
+  function hintFx.origin(s)
+    local w, h = hintFx.region(s)
+    return s.x - w / 2, s.y - h / 2
+  end
+
+  -- Paint the hint circles into the mask and blur it. Runs once per spot per
+  -- frame, before both the backdrop reveal and the front tint use the result.
+  function hintFx.update(s)
+    local regionW, regionH = hintFx.region(s)
+    local halfW, halfH = regionW / 2, regionH / 2
+    local k = s.big and SPOT.bigScale or 1
+    local c = s.hint
+    if c == nil then
+      c = {
+        mask = love.graphics.newCanvas(halfW, halfH),
+        blur = love.graphics.newCanvas(halfW, halfH),
+      }
+      c.mask:setFilter('linear', 'linear')
+      c.blur:setFilter('linear', 'linear')
+      s.hint = c
+    end
+    local p = clamp(s.t / s.warn, 0, 1)
+    -- Same slow-then-fast curve as the hint swing: the light holds its
+    -- softness for most of the warning, then comes into focus.
+    local sigma = math.max(0.001,
+      HINT.blurMax * k * (1 - p ^ HINT.easePower) * 0.5)
+    local layout = hintLayout(s)
+    local x0, y0 = hintFx.origin(s)
+    local capturing = hintFx.scene.pause
+      and hintFx.scene.pause.capturing
+    -- The pause snapshot draws the show into a canvas; restore that target
+    -- instead of assuming we always return to the screen.
+    local prevCanvas = love.graphics.getCanvas()
+
+    love.graphics.push()
+    love.graphics.origin()
+    love.graphics.setCanvas(c.mask)
+    love.graphics.clear(0, 0, 0)
+    if capturing then love.graphics.setScissor() end
+    love.graphics.push()
+    love.graphics.scale(0.5, 0.5)
+    love.graphics.translate(-x0, -y0)
+    love.graphics.setBlendMode('alpha')
+    for i = 1, #layout do
+      local h = layout[i]
+      love.graphics.setColor(1, 1, 1, h.a)
+      love.graphics.circle('fill', h.x, h.y, h.r)
+    end
+    love.graphics.pop()
+
+    love.graphics.setColor(1, 1, 1, 1)
+    love.graphics.setShader(hintFx.blurShader)
+    hintFx.blurShader:send('dir', { 1 / halfW, 0 })
+    hintFx.blurShader:send('sigma', sigma)
+    love.graphics.setCanvas(c.blur)
+    love.graphics.clear(0, 0, 0)
+    if capturing then love.graphics.setScissor() end
+    love.graphics.draw(c.mask, 0, 0)
+    hintFx.blurShader:send('dir', { 0, 1 / halfH })
+    love.graphics.setCanvas(c.mask)
+    love.graphics.clear(0, 0, 0)
+    if capturing then love.graphics.setScissor() end
+    love.graphics.draw(c.blur, 0, 0)
+    love.graphics.setShader()
+    love.graphics.setCanvas(prevCanvas)
+    love.graphics.pop()
+  end
+
+  function hintFx.drawReveal(s)
+    local c = s.hint
+    if not c then return end
+    local x0, y0 = hintFx.origin(s)
+    local p = hintStrength(s)
+    local reveal = SPOT.hintRevealStartAlpha
+      + (SPOT.hintRevealAlpha - SPOT.hintRevealStartAlpha) * p
+    love.graphics.setBlendMode('alpha')
+    love.graphics.setColor(1, 1, 1, 1)
+    love.graphics.setShader(hintFx.revealShader)
+    hintFx.revealShader:send('bg', draw.get(BG.bright))
+    hintFx.revealShader:send('regionOrigin', { x0, y0 })
+    local regionW, regionH = hintFx.region(s)
+    hintFx.revealShader:send('regionSize', { regionW, regionH })
+    hintFx.revealShader:send('bgSize', { W, BG_H })
+    hintFx.revealShader:send('revealAlpha', reveal)
+    love.graphics.draw(c.mask, x0, y0, 0, 2, 2)
+    love.graphics.setShader()
+    love.graphics.setColor(1, 1, 1, 1)
+  end
+
+  function hintFx.drawTint(s)
+    local c = s.hint
+    if not c then return end
+    local x0, y0 = hintFx.origin(s)
+    local p = hintStrength(s)
+    local filter = SPOT.filter
+    local tint = SPOT.hintTintStartAlpha
+      + (SPOT.hintTintAlpha - SPOT.hintTintStartAlpha) * p
+    love.graphics.setBlendMode('alpha')
+    love.graphics.setColor(1, 1, 1, 1)
+    love.graphics.setShader(hintFx.tintShader)
+    hintFx.tintShader:send('tint', { filter[1], filter[2], filter[3] })
+    hintFx.tintShader:send('tintAlpha', tint)
+    love.graphics.draw(c.mask, x0, y0, 0, 2, 2)
+    love.graphics.setShader()
+    love.graphics.setColor(1, 1, 1, 1)
   end
 
   local function drawReveal(shape, alpha)
@@ -2168,16 +2513,8 @@ return function ()
   local function drawSpotBackdrop(s)
     if s == nil then return end
     if s.phase == 'warn' then
-      local layout = hintLayout(s)
-      local p = hintStrength(s)
-      local reveal = SPOT.hintRevealStartAlpha
-        + (SPOT.hintRevealAlpha - SPOT.hintRevealStartAlpha) * p
-      drawReveal(function ()
-        for i = 1, #layout do
-          local h = layout[i]
-          love.graphics.circle('fill', h.x, h.y, h.r)
-        end
-      end, reveal)
+      hintFx.update(s)
+      hintFx.drawReveal(s)
     else
       drawReveal(function ()
         love.graphics.circle('fill', s.x, s.y, s.r)
@@ -2192,6 +2529,9 @@ return function ()
 
   local function drawBackground()
     love.graphics.clear(0.045, 0.045, 0.05)
+    -- Clearing re-arms the director's letterbox scissor; the pause overlay's
+    -- snapshot canvas is not the screen, so disable it for that capture.
+    if s.pause and s.pause.capturing then love.graphics.setScissor() end
     love.graphics.setColor(1, 1, 1, 1)
     local p = coverProgress()
     if p >= 1 then
@@ -2268,16 +2608,25 @@ return function ()
     if pose == 'dizzy' then
       x = x + math.sin(now * 12 + o.seed) * 4
     end
+    -- Fly-wing buzz for a performer whose egg is on its way to the wall.
+    local jx, jy, jr = 0, 0, 0
+    if o.eggFx then
+      local buzz = now * 44
+      jx = math.sin(buzz + o.seed) * 3.5
+      jy = math.cos(buzz * 1.7 + o.seed) * 3
+      jr = math.sin(buzz * 1.3 + o.seed) * 0.04
+    end
     -- Non-held poses hang from their feet, a point on the bottom of the body.
     local footY = (ay == 1) and o.r or 0
 
     love.graphics.push()
-    love.graphics.translate(x, y)
+    love.graphics.translate(x + jx, y + jy)
     -- Follow the body's physics rotation around its origin.
-    love.graphics.rotate(o.angle or 0)
+    love.graphics.rotate((o.angle or 0) + jr)
     love.graphics.translate(0, footY)
     love.graphics.rotate(o.lean or 0)
     love.graphics.setColor(1, 1, 1, 1)
+    if o.eggFx then love.graphics.setShader(EGG_SHADER) end
     draw.img(art, 0, 0, w, h, ax, ay, 0)
     if o.trumpet and not joint then
       local bodyScale = o.strongman and STRONGMAN_DRAW_SCALE
@@ -2286,6 +2635,7 @@ return function ()
         -footY + TRUMPET.carryY * bodyScale,
         TRUMPET.carryScale, -0.08)
     end
+    if o.eggFx then love.graphics.setShader() end
     love.graphics.pop()
 
     if pose == 'tired1' or pose == 'tired2' then
@@ -2363,18 +2713,6 @@ return function ()
   ---------------------------------------------------------------------------
   -- Spotlight
 
-  local function drawHintSpots(s)
-    local filter = SPOT.filter
-    local p = hintStrength(s)
-    local tint = SPOT.hintTintStartAlpha
-      + (SPOT.hintTintAlpha - SPOT.hintTintStartAlpha) * p
-    love.graphics.setBlendMode('alpha')
-    for _, h in ipairs(hintLayout(s)) do
-      love.graphics.setColor(filter[1], filter[2], filter[3], tint * h.a)
-      love.graphics.circle('fill', h.x, h.y, h.r)
-    end
-  end
-
   local function drawSpot(s)
     if s == nil then return end
     -- No visual difference between normal and high spots for now.
@@ -2382,7 +2720,7 @@ return function ()
     local x, y, r = s.x, s.y, s.r
 
     if s.phase == 'warn' then
-      drawHintSpots(s)
+      hintFx.drawTint(s)
       if s.tutorial then
         love.graphics.setColor(light[1], light[2], light[3], 0.9)
         love.graphics.setLineWidth(2)
@@ -2394,14 +2732,12 @@ return function ()
       love.graphics.setBlendMode('alpha')
       love.graphics.setColor(filter[1], filter[2], filter[3],
         SPOT.filterConeAlpha * a)
-      love.graphics.polygon('fill', x - 22, STAGE.y, x + 22, STAGE.y,
+      local coneTop = math.min(STAGE.y, y - 12)
+      love.graphics.polygon('fill', x - 22, coneTop, x + 22, coneTop,
         x + r, y, x - r, y)
       love.graphics.setColor(filter[1], filter[2], filter[3],
         SPOT.filterCircleAlpha * a)
       love.graphics.circle('fill', x, y, r)
-      love.graphics.setColor(light[1], light[2], light[3], 0.95 * a)
-      love.graphics.setLineWidth(3)
-      love.graphics.circle('line', x, y, r)
     end
   end
 
@@ -2794,6 +3130,43 @@ return function ()
     love.graphics.pop()
   end
 
+  s.drawGameContent = function ()
+    drawBackground()
+    drawSplats()
+    drawObjects()
+    drawSpots()
+    for i = 1, #stagehands do drawStagehand(stagehands[i]) end
+    drawEggShots()
+    drawRequestBubbles()
+    drawHintHand()
+    if state ~= 'title' then drawHUD() end
+    drawFloats()
+
+    -- The cover sits above the show and is framed out once it slides away.
+    if coverVisible() then
+      drawCover()
+    end
+
+    if state == 'over' then drawOver() end
+    if tutorial and tutorial.phase == 'rules' then drawRules() end
+    if blackFade > 0 then
+      love.graphics.setColor(0, 0, 0, blackFade)
+      love.graphics.rectangle('fill', 0, 0, W, H)
+    end
+  end
+
+  -- The overlay owns the pause screen and its mask; the scene only freezes
+  -- while it reports blocking and asks it to draw the frozen frame.
+  s.pause = Pause({ drawGame = s.drawGameContent, pointer = pointer })
+
+  s.drawCursor = function ()
+    local sprite = dragging and CURSOR.grab or CURSOR.open
+    local iw, ih = draw.get(sprite):getDimensions()
+    love.graphics.setColor(1, 1, 1, 1)
+    draw.img(sprite, pointer.x, pointer.y,
+      iw * CURSOR.scale, ih * CURSOR.scale, CURSOR.hotX, CURSOR.hotY)
+  end
+
   ---------------------------------------------------------------------------
   -- Scene callbacks
 
@@ -2816,6 +3189,16 @@ return function ()
 
   s.press = function (x, y)
     pointer.x, pointer.y = x, y
+    if s.pause.blocking() then
+      s.pause.press(x, y)
+      return
+    end
+    if state == 'playing' and not coverVisible() and blackDir == 0
+      and not (tutorial and tutorial.phase == 'rules')
+      and not dragging and s.pause.buttonHit(x, y) then
+      s.pause.open()
+      return
+    end
     if state == 'title' then
       return
     end
@@ -2845,7 +3228,8 @@ return function ()
     -- Performers are drawn above other props, so test them first.
     for i = #objects, 1, -1 do
       local o = objects[i]
-      if o.kind == 'performer' and not o.held and performerHit(o, x, y) then
+      if o.kind == 'performer' and not o.held and not o.eggFx
+        and performerHit(o, x, y) then
         print('[circus] grab ' .. o.kind)
         beginDrag(o, x, y)
         return
@@ -2884,6 +3268,7 @@ return function ()
 
   s.move = function (x, y)
     pointer.x, pointer.y = x, y
+    if s.pause.blocking() then return end
     if state == 'over' then
       confirmBtn.move(x, y)
       return
@@ -2902,6 +3287,10 @@ return function ()
 
   s.release = function (x, y)
     pointer.x, pointer.y = x, y
+    if s.pause.blocking() then
+      s.pause.release(x, y)
+      return
+    end
     if state == 'title' then
       startGame(true)
       return
@@ -2941,6 +3330,12 @@ return function ()
 
 
   s.update = function ()
+    -- Pausing freezes the whole simulation, including the cosmetic timers, so
+    -- the captured frame is exactly what the player returns to.
+    if s.pause.blocking() then
+      s.pause.update(STEP)
+      return
+    end
     now = now + STEP
 
     -- Fade through black between the rules screen and the next show.
@@ -2977,36 +3372,21 @@ return function ()
   end
 
   s.draw = function ()
-    drawBackground()
-    drawSplats()
-    drawObjects()
-    drawSpots()
-    for i = 1, #stagehands do drawStagehand(stagehands[i]) end
-    drawEggShots()
-    drawRequestBubbles()
-    drawHintHand()
-    if state ~= 'title' then drawHUD() end
-    drawFloats()
-
-    -- The cover sits above the show and is framed out once it slides away.
-    if coverVisible() then
-      drawCover()
+    if s.pause.blocking() then
+      s.pause.draw(score, s.sessionTime)
+      s.drawCursor()
+      return
     end
-
-    if state == 'over' then drawOver() end
-    if tutorial and tutorial.phase == 'rules' then drawRules() end
-    if blackFade > 0 then
-      love.graphics.setColor(0, 0, 0, blackFade)
-      love.graphics.rectangle('fill', 0, 0, W, H)
+    s.drawGameContent()
+    if state == 'playing' and not coverVisible()
+      and not (tutorial and tutorial.phase == 'rules') then
+      s.pause.drawButton()
     end
-    local sprite = dragging and CURSOR.grab or CURSOR.open
-    local iw, ih = draw.get(sprite):getDimensions()
-    love.graphics.setColor(1, 1, 1, 1)
-    draw.img(sprite, pointer.x, pointer.y,
-      iw * CURSOR.scale, ih * CURSOR.scale, CURSOR.hotX, CURSOR.hotY)
+    s.drawCursor()
   end
 
   s.destroy = function ()
+    s.pause.destroy()
     love.mouse.setVisible(true)
   end
 
