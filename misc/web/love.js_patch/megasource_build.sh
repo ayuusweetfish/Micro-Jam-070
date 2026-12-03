@@ -30,3 +30,9 @@ git -C "${MEGASOURCE}/libs/love" apply "$PWD/megasource_love.diff"
     # love/love.js love/love.wasm
   )
 )
+
+# Patch love.js:
+# git clone https://github.com/Davidobot/love.js.git --revision c4f04e185033a7c9fbefa9be3bec88c41a90421b --depth 1
+# mv megasource/build/compat/love/love.{js,wasm} love.js/src/compat/
+# git -C love.js apply "$PWD/love.js.diff"
+# (cd love.js && npm i)
