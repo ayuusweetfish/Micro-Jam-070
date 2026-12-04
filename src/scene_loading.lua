@@ -29,10 +29,10 @@ return function (complete_fn)
     if total == nil or progress < total then
       local name
       progress, total, prio_done, name = draw.load_img_step()
-      print(name)
+      print(string.format('%d/%d %s', progress, total, name))
       if progress == total then
-        complete_fn()
         print('*finish')  -- This removes the progress text in the web page
+        complete_fn()
       end
     end
     local target_x = W * (0.05 + 0.85 * (progress / total))
