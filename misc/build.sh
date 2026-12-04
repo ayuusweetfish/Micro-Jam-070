@@ -25,7 +25,7 @@ t=$(mktemp -d)
   if [ "$1" != "nomin" ]; then
     echo Minifying
     find . -type f -name '*.lua' | while read i; do
-      qjs "${CURDIR}/build/luamin.mjs" -c < "$i" > "$t/_tmp"
+      qjs --std "${CURDIR}/build/luamin.mjs" -c < "$i" > "$t/_tmp"
       mv "$t/_tmp" "$i"
     done
   fi
