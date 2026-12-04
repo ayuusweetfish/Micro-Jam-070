@@ -18,14 +18,14 @@ simulation runs at a fixed **240 Hz**.
   alone; set both per commit:
   `git -c user.name='<Model-Name>' -c user.email='<model-name>@<user>.localhost' commit -m '…'`
   Use your own model name for `<Model-Name>` and `<model-name>`, and your local
-  Git user, lower-cased, for `<user>` (`git config user.name`); never copy another
-  machine's. Pass the same flags to `--amend`, which re-reads the committer.
+  Git user, normalized to a valid domain label, for `<user>` (`git config user.name`);
+  never copy another machine's.
+  Example: `git -c user.name='DeepSeek-V4.1-Flash' -c user.email='deepseek-v4.1-flash@user.localhost'`.
 
 ## Circus prototype
 
 `src/scene_circus.lua` is the active game. Flow: bright title → playing on a
-dark stage → game over (five rotten eggs). UI text is English because the
-default font lacks CJK.
+dark stage → game over (five rotten eggs). UI text is English.
 
 - **Tutorial** — on by default, the first show is a guided empty stage. The
   stagehand enters after a one-second beat; drag the lone performer in from the
@@ -189,12 +189,7 @@ default font lacks CJK.
 
 - Run `love .`; on Windows run `.\misc\love\love-11.5-win64\love.exe .` (it
   expects LOVE under `misc/love/` — see `misc/love/download.sh`).
-- Package: `JS_RUN="node" LOVE_FILE=<persistent-path>/game.love bash misc/build.sh`.
-  Use `bash` (the script has no shebang/exec bit); `JS_RUN` defaults to `deno run`,
-  so set `node` if deno is unavailable. Add `nomin` to skip minification. Test
-  the result with `love <persistent-path>/game.love`.
-- `misc/web/build.sh` is project-specific (hard-coded title and local love.js
-  checkout); adjust its paths first.
+- If asked to package, run `misc/build.sh` with POSIX shell.
 - Set `CIRCUS_SKIP_TUTORIAL` to any non-empty value (for example
   `CIRCUS_SKIP_TUTORIAL=1 love .`) to skip the guided first show. An empty or
   unset value keeps the tutorial.
