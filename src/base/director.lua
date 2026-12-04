@@ -47,19 +47,48 @@ local replace_scene = function (newScene, transition)
 end
 
 local pointerScene = nil
-local pointer_press = function (x, y, button)
+-- The pointer is drawn in place of the system cursor. Touchscreens have no
+-- hover, so on them show it only while a finger is down. Stay hidden until the
+-- first input so a touchscreen browser does not show a stray hand at startup.
+local pointerTouch = isMobile
+local pointerDown = false
+local pointerSeen = false
+local lastTouch = -math.huge
+local note_pointer = function (istouch)
+  pointerSeen = true
+  if istouch == true then
+    pointerTouch = true
+  elseif not pointerDown
+    and love.timer.getTime() - lastTouch > 0.25 then
+    -- Switching to mouse mode while a finger is down would make the release
+    -- leave the cursor visible, so wait for the touch events to finish.
+    pointerTouch = isMobile
+  end
+end
+local touchCount = 0
+local note_touch = function ()
+  pointerSeen = true
+  pointerTouch = true
+  lastTouch = love.timer.getTime()
+end
+local pointer_press = function (x, y, button, istouch)
   if button ~= 1 then return end
+  note_pointer(istouch)
   if lastScene ~= nil then return end
   pointerScene = curScene
+  pointerDown = true
   curScene.press(x, y)
 end
-local pointer_move = function (x, y, button)
+local pointer_move = function (x, y, button, istouch)
+  note_pointer(istouch)
   curScene.hover(x, y)
   if pointerScene ~= curScene then return end
   curScene.move(x, y)
 end
-local pointer_release = function (x, y, button)
+local pointer_release = function (x, y, button, istouch)
   if button ~= 1 then return end
+  note_pointer(istouch)
+  pointerDown = false
   if pointerScene ~= curScene then return end
   curScene.release(x, y)
   pointerScene = nil
@@ -91,13 +120,29 @@ local keyrel = function (key)
 end
 
 function love.mousepressed(x, y, button, istouch, presses)
-  pointer_press(x / globalScale - offsX, y / globalScale - offsY, button)
+  pointer_press(x / globalScale - offsX, y / globalScale - offsY, button, istouch)
 end
 function love.mousemoved(x, y, button, istouch)
-  pointer_move(x / globalScale - offsX, y / globalScale - offsY, button)
+  pointer_move(x / globalScale - offsX, y / globalScale - offsY, button, istouch)
 end
 function love.mousereleased(x, y, button, istouch, presses)
-  pointer_release(x / globalScale - offsX, y / globalScale - offsY, button)
+  pointer_release(x / globalScale - offsX, y / globalScale - offsY, button, istouch)
+end
+-- Web builds can report synthesized mouse events with a missing istouch flag.
+-- The touch callbacks are reliable, so also derive the pointer state from them.
+function love.touchpressed(id, x, y)
+  note_touch()
+  touchCount = touchCount + 1
+  pointerDown = true
+end
+function love.touchmoved(id, x, y)
+  note_touch()
+  pointerDown = true
+end
+function love.touchreleased(id, x, y)
+  note_touch()
+  touchCount = math.max(0, touchCount - 1)
+  pointerDown = touchCount > 0
 end
 function love.keypressed(key)
   keypress(key)
@@ -266,4 +311,7 @@ return {
   set_scene = set_scene,
   replace_scene = replace_scene,
   add_update = add_update,
+  cursor_visible = function ()
+    return pointerSeen and (not pointerTouch or pointerDown)
+  end,
 }

@@ -7,6 +7,7 @@ local button = require 'utils/button'
 local CFG = require 'circus_config'
 local Pause = require 'circus_pause'
 local BOUNDS = require 'circus_bounds'
+local director = require 'base/director'
 
 -- Performers about to become a rotten egg are drawn as a hard black-and-white
 -- silhouette until their egg hits the wall.
@@ -3160,6 +3161,7 @@ return function ()
   s.pause = Pause({ drawGame = s.drawGameContent, pointer = pointer })
 
   s.drawCursor = function ()
+    if not director.cursor_visible() then return end
     local sprite = dragging and CURSOR.grab or CURSOR.open
     local iw, ih = draw.get(sprite):getDimensions()
     love.graphics.setColor(1, 1, 1, 1)
