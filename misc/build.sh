@@ -46,6 +46,8 @@ cp "${LOVE_FILE}" "${WEB_OUTPUT_ROOT}/game.data"
 cp "${CURDIR}/build/love.js" "${WEB_OUTPUT_ROOT}/love.js"
 cp "${CURDIR}/build/love.wasm" "${WEB_OUTPUT_ROOT}/love.wasm"
 
+SIZE=$(wc -c "${LOVE_FILE}" | awk '{ print $1 }')
+
 metadata=$(printf '{"package_uuid":"%s","remote_package_size":%s,"files":[{"filename":"/game.love","crunched":0,"start":0,"end":%s,"audio":false}]}' \
   "${UUID}" "${SIZE}" "${SIZE}")
 sed \
