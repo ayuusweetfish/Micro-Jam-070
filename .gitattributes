@@ -1,4 +1,4 @@
-/misc/luamin.mjs linguist-vendored
-/misc/web/game.js linguist-vendored
-/misc/web/love.js linguist-vendored
-/misc/web/love.wasm linguist-vendored
+/misc/build/luamin.mjs linguist-vendored
+/misc/build/game.js linguist-vendored
+/misc/build/love.js linguist-vendored
+/misc/build/love.wasm linguist-vendored
